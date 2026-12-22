@@ -522,7 +522,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         private val HOME_KEYS = arrayOf("f", "j")
         private const val DEADZONE = 0.2f
         private const val CURVE = 1.6f
-        private const val STICKY_MARGIN = 0.2f
+        /** How far past its border a key stays selected, as a share of its size. */
+        internal const val STICKY_MARGIN = 0.2f
         private const val RELEASE_GRACE_MS = 90L
         private const val TRIGGER_PRESS = 0.55f
         private const val TRIGGER_RELEASE = 0.25f
