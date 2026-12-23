@@ -30,7 +30,8 @@ import android.widget.FrameLayout
 class StickBoardIme : InputMethodService() {
 
     private lateinit var prefs: Prefs
-    private lateinit var kc: KeyboardController
+    internal lateinit var kc: KeyboardController
+        private set
     private lateinit var secondary: SecondaryScreen
     private val handler = Handler(Looper.getMainLooper())
 
@@ -104,7 +105,7 @@ class StickBoardIme : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        kc.onStartInput(info)
+        kc.onStartInput(info, restarting)
         updatePlacement()
         updatePreview()
     }

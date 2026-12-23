@@ -1,0 +1,137 @@
+package dev.stickboard
+
+import android.content.Context
+import android.os.Binder
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethod
+import java.time.Duration
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+
+/**
+ * The keyboard service on screen, with a controller to press. Editors attach the way Android
+ * attaches them, so the service sees the framework's own callbacks. Needs Robolectric, with the
+ * "+nokeys" qualifier so that Android offers an on-screen keyboard at all.
+ */
+class TestIme {
+    val prefs = Prefs(RuntimeEnvironment.getApplication())
+    val service: StickBoardIme = Robolectric.buildService(StickBoardIme::class.java).create().get()
+    private val input: InputMethod = service.onCreateInputMethodInterface()
+    private val axes = MotionEvent.PointerCoords()
+
+    init {
+        // Frames take time, as on a device; by default Robolectric runs them all at once.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
+        // Android hands the window its token over binder; there is no public way to set it.
+        ReflectionHelpers.callInstanceMethod<Any?>(
+            service.window, "setToken", ClassParameter.from(IBinder::class.java, Binder()),
+        )
+    }
+
+    /** Focuses [editor] and shows the keyboard for it. */
+    fun open(editor: TestEditor) {
+        editor.ime = this
+        input.startInput(editor, editor.info)
+        if (!service.isInputViewShown) service.showWindow(true)
+        passTime(0)
+    }
+
+    /** What an app's restartInput does, for example after it set the field's text itself. */
+    fun restart(editor: TestEditor) = input.restartInput(editor, editor.info)
+
+    fun hide() {
+        service.hideWindow()
+        passTime(0)
+    }
+
+    /** Lets [ms] pass and runs what is due, a frame at a time so that none are skipped. */
+    fun passTime(ms: Long) {
+        val looper = shadowOf(Looper.getMainLooper())
+        for (step in (FRAME_MS..ms step FRAME_MS)) looper.idleFor(Duration.ofMillis(FRAME_MS))
+        looper.idleFor(Duration.ofMillis(ms % FRAME_MS))
+    }
+
+    fun keyDown(code: Int, repeat: Int = 0) {
+        service.onKeyDown(code, key(KeyEvent.ACTION_DOWN, code, repeat))
+        passTime(0)
+    }
+
+    fun keyUp(code: Int) {
+        service.onKeyUp(code, key(KeyEvent.ACTION_UP, code, 0))
+        passTime(0)
+    }
+
+    fun press(code: Int) {
+        keyDown(code)
+        keyUp(code)
+    }
+
+    private fun key(action: Int, code: Int, repeat: Int): KeyEvent {
+        val now = SystemClock.uptimeMillis()
+        return KeyEvent(now, now, action, code, repeat, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD)
+    }
+
+    /** Reports the controller's axes with [changes] applied; the others keep their last value, as on a real one. */
+    fun move(vararg changes: Pair<Int, Float>) {
+        for ((axis, value) in changes) axes.setAxisValue(axis, value)
+        val now = SystemClock.uptimeMillis()
+        val pointer = MotionEvent.PointerProperties().apply { id = 0 }
+        val event = MotionEvent.obtain(
+            now, now, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(axes),
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_JOYSTICK, 0,
+        )
+        service.onGenericMotionEvent(event)
+        event.recycle()
+        passTime(0)
+    }
+
+    private companion object {
+        const val FRAME_MS = 16L
+    }
+}
+
+/** A text field in an app. [text] is what it holds. */
+class TestEditor(
+    context: Context,
+    inputType: Int = InputType.TYPE_CLASS_TEXT,
+    imeOptions: Int = 0,
+) : BaseInputConnection(View(context), true) {
+    val info = EditorInfo().apply {
+        this.inputType = inputType
+        this.imeOptions = imeOptions
+    }
+    lateinit var ime: TestIme
+
+    /** Makes the app set the text again after each change, which restarts input. */
+    var setsTextAgain = false
+
+    var text: String
+        get() = editable.toString()
+        set(value) {
+            editable!!.replace(0, editable!!.length, value)
+            setSelection(value.length, value.length)
+        }
+
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        super.commitText(text, newCursorPosition)
+        if (setsTextAgain) {
+            this.text = this.text
+            ime.restart(this)
+        }
+        return true
+    }
+}

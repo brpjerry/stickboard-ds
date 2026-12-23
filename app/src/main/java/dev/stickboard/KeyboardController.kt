@@ -3,6 +3,7 @@ package dev.stickboard
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -104,18 +105,31 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
 
     // ---- editor lifecycle ----
 
-    fun onStartInput(info: EditorInfo) {
-        val cls = info.inputType and EditorInfo.TYPE_MASK_CLASS
-        symbols = cls == EditorInfo.TYPE_CLASS_NUMBER || cls == EditorInfo.TYPE_CLASS_PHONE ||
-            cls == EditorInfo.TYPE_CLASS_DATETIME
+    /** Input type of the field that the layer, shift and cursors were set up for. */
+    private var inputType = InputType.TYPE_NULL
+
+    /**
+     * Sets the keyboard up for a field. [restarting] means it is the same field as before: apps
+     * restart input whenever they set the text themselves, which can be after every character, so
+     * everything stays where the user has it unless the field now wants other input.
+     */
+    fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        if (!restarting || info.inputType != inputType) startFresh(info.inputType)
+        enterLabel = enterLabelFor(info)
+        updateAutoCap()
+        invalidate()
+    }
+
+    private fun startFresh(newInputType: Int) {
+        inputType = newInputType
+        val cls = newInputType and InputType.TYPE_MASK_CLASS
+        symbols = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ||
+            cls == InputType.TYPE_CLASS_DATETIME
         shift = Shift.OFF
         autoShifted = false
-        enterLabel = enterLabelFor(info)
         controllerPresent = gamepadConnected()
         cursorsVisible = controllerPresent
         recenter()
-        updateAutoCap()
-        invalidate()
     }
 
     private fun recenter() {
