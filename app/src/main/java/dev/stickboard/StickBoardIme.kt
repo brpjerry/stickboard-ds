@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.Region
 import android.hardware.display.DisplayManager
+import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -322,22 +323,31 @@ class StickBoardIme : InputMethodService() {
             ic.commitText("", 1)
             return
         }
-        val before = ic.getTextBeforeCursor(2, 0)
-        when {
-            before.isNullOrEmpty() -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            before.length == 2 && Character.isSurrogatePair(before[0], before[1]) -> ic.deleteSurroundingText(2, 0)
-            else -> ic.deleteSurroundingText(1, 0)
+        val before = ic.getTextBeforeCursor(BACKSPACE_LOOKBACK, 0)
+        if (before.isNullOrEmpty()) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        } else {
+            ic.deleteSurroundingText(lastCharacterLength(before.toString()), 0)
         }
+    }
+
+    /** Length of the last character as the user sees it; one emoji or accented letter can be many chars. */
+    private fun lastCharacterLength(text: String): Int {
+        val characters = BreakIterator.getCharacterInstance()
+        characters.setText(text)
+        return characters.last() - characters.previous()
     }
 
     fun enter() {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
-        val noAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0 ||
-            action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED
+        val forbidden = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        val noAction = forbidden || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED
         val multiline = info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
         when {
+            // The app's own action. The key shows its label, so it has to do what the label says.
+            !forbidden && !info.actionLabel.isNullOrBlank() -> ic.performEditorAction(info.actionId)
             !noAction -> ic.performEditorAction(action)
             multiline -> ic.commitText("\n", 1)
             else -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
@@ -382,6 +392,9 @@ class StickBoardIme : InputMethodService() {
         private const val TAG = "StickBoard"
         private const val PREVIEW_BEFORE = 40
         private const val PREVIEW_AFTER = 30
+
+        /** Longer than any emoji. A multiple of 4, the length of a flag, so that a row of flags is cut between two. */
+        private const val BACKSPACE_LOOKBACK = 64
         private val OVERLAY_HIDING_PERMISSIONS = listOf(
             "android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS",
             "android.permission.HIDE_OVERLAY_WINDOWS",

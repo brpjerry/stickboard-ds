@@ -117,7 +117,7 @@ class TestIme {
     }
 }
 
-/** A text field in an app. [text] is what it holds and [arrows] the caret keys it was sent. */
+/** A text field in an app. [text] is what it holds; the lists record what else the keyboard sent it. */
 class TestEditor(
     context: Context,
     inputType: Int = InputType.TYPE_CLASS_TEXT,
@@ -129,6 +129,8 @@ class TestEditor(
     }
     lateinit var ime: TestIme
     val arrows = mutableListOf<Int>()
+    val otherKeys = mutableListOf<Int>()
+    val actions = mutableListOf<Int>()
 
     /** Makes the app set the text again after each change, which restarts input. */
     var setsTextAgain = false
@@ -141,7 +143,12 @@ class TestEditor(
         }
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in DPAD) arrows += event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN) (if (event.keyCode in DPAD) arrows else otherKeys) += event.keyCode
+        return true
+    }
+
+    override fun performEditorAction(actionCode: Int): Boolean {
+        actions += actionCode
         return true
     }
 
