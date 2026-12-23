@@ -1,6 +1,7 @@
 package dev.stickboard
 
 import android.content.Context
+import android.hardware.input.InputManager
 import android.os.Binder
 import android.os.IBinder
 import android.os.Looper
@@ -17,6 +18,7 @@ import java.time.Duration
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.InputDeviceBuilder
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
@@ -30,9 +32,15 @@ class TestIme {
     val prefs = Prefs(RuntimeEnvironment.getApplication())
     val service: StickBoardIme = Robolectric.buildService(StickBoardIme::class.java).create().get()
     private val input: InputMethod = service.onCreateInputMethodInterface()
+    private val inputManager =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(InputManager::class.java))
     private val axes = MotionEvent.PointerCoords()
 
     init {
+        val sources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
+        val controller = InputDeviceBuilder.newBuilder().setId(CONTROLLER).setSources(sources)
+        for (axis in STICKS) controller.addMotionRange(axis, InputDevice.SOURCE_JOYSTICK, -1f, 1f, 0f, 0f, 0f)
+        inputManager.addInputDevice(controller.build())
         // Frames take time, as on a device; by default Robolectric runs them all at once.
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
@@ -82,8 +90,11 @@ class TestIme {
 
     private fun key(action: Int, code: Int, repeat: Int): KeyEvent {
         val now = SystemClock.uptimeMillis()
-        return KeyEvent(now, now, action, code, repeat, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD)
+        return KeyEvent(now, now, action, code, repeat, 0, CONTROLLER, 0, 0, InputDevice.SOURCE_GAMEPAD)
     }
+
+    /** Android sends no release for what was held. */
+    fun disconnectController() = inputManager.removeInputDevice(CONTROLLER)
 
     /** Reports the controller's axes with [changes] applied; the others keep their last value, as on a real one. */
     fun move(vararg changes: Pair<Int, Float>) {
@@ -92,7 +103,7 @@ class TestIme {
         val pointer = MotionEvent.PointerProperties().apply { id = 0 }
         val event = MotionEvent.obtain(
             now, now, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(axes),
-            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_JOYSTICK, 0,
+            0, 0, 1f, 1f, CONTROLLER, 0, InputDevice.SOURCE_JOYSTICK, 0,
         )
         service.onGenericMotionEvent(event)
         event.recycle()
@@ -101,10 +112,12 @@ class TestIme {
 
     private companion object {
         const val FRAME_MS = 16L
+        const val CONTROLLER = 7
+        val STICKS = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
     }
 }
 
-/** A text field in an app. [text] is what it holds. */
+/** A text field in an app. [text] is what it holds and [arrows] the caret keys it was sent. */
 class TestEditor(
     context: Context,
     inputType: Int = InputType.TYPE_CLASS_TEXT,
@@ -115,6 +128,7 @@ class TestEditor(
         this.imeOptions = imeOptions
     }
     lateinit var ime: TestIme
+    val arrows = mutableListOf<Int>()
 
     /** Makes the app set the text again after each change, which restarts input. */
     var setsTextAgain = false
@@ -126,6 +140,11 @@ class TestEditor(
             setSelection(value.length, value.length)
         }
 
+    override fun sendKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in DPAD) arrows += event.keyCode
+        return true
+    }
+
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
         super.commitText(text, newCursorPosition)
         if (setsTextAgain) {
@@ -133,5 +152,9 @@ class TestEditor(
             ime.restart(this)
         }
         return true
+    }
+
+    private companion object {
+        val DPAD = KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
     }
 }

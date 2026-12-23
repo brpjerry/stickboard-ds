@@ -9,6 +9,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import kotlin.math.hypot
 import kotlin.math.pow
@@ -271,8 +272,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
     fun onGamepadKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val repeat = event.repeatCount > 0
         when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> if (!repeat) trigger(0, SRC_KEY)
-            KeyEvent.KEYCODE_BUTTON_R2 -> if (!repeat) trigger(1, SRC_KEY)
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (!repeat && triggers[0].keyDown()) trigger(0)
+            KeyEvent.KEYCODE_BUTTON_R2 -> if (!repeat && triggers[1].keyDown()) trigger(1)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (!repeat) shoulder(0)
             KeyEvent.KEYCODE_BUTTON_R1 -> if (!repeat) shoulder(1)
             KeyEvent.KEYCODE_BUTTON_THUMBL -> if (!repeat) typeSide(0)
@@ -284,19 +285,36 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
             KeyEvent.KEYCODE_BUTTON_B -> if (!repeat) ime.hideKeyboard()
             KeyEvent.KEYCODE_BUTTON_SELECT -> if (!repeat) ime.onSelectButton()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> arrow(keyCode, SRC_KEY, repeat)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // Android repeats a held key; leave that to the axis if it is already repeating.
+                val moves = if (repeat) keyCode != repeatingArrow else dpad.getValue(keyCode).keyDown()
+                if (moves) ime.sendArrow(keyCode)
+            }
             else -> return false
         }
         markController()
         return true
     }
 
-    // Sticks, triggers and hat as last reported.
+    fun onGamepadKeyUp(keyCode: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> triggers[0].keyUp()
+            KeyEvent.KEYCODE_BUTTON_R2 -> triggers[1].keyUp()
+            else -> dpad[keyCode]?.keyUp()
+        }
+    }
+
+    // Sticks, triggers and D-pad as last reported.
     private val stickX = FloatArray(2)
     private val stickY = FloatArray(2)
-    private val triggerDown = BooleanArray(2)
-    private var hatX = 0
-    private var hatY = 0
+    private val triggers = Array(2) { HeldButton() }
+    private val dpad = listOf(
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+    ).associateWith { HeldButton() }
+
+    /** D-pad directions held on the axis. */
+    private var hat = emptySet<Int>()
 
     fun onJoystickMotion(ev: MotionEvent): Boolean {
         if (ev.actionMasked != MotionEvent.ACTION_MOVE) return false
@@ -310,19 +328,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
 
         axisTrigger(0, maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE)))
         axisTrigger(1, maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS)))
-
-        val hx = ev.getAxisValue(MotionEvent.AXIS_HAT_X).toHat()
-        val hy = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).toHat()
-        if (hx != hatX) {
-            hatX = hx
-            if (hx < 0) arrow(KeyEvent.KEYCODE_DPAD_LEFT, SRC_AXIS, false)
-            if (hx > 0) arrow(KeyEvent.KEYCODE_DPAD_RIGHT, SRC_AXIS, false)
-        }
-        if (hy != hatY) {
-            hatY = hy
-            if (hy < 0) arrow(KeyEvent.KEYCODE_DPAD_UP, SRC_AXIS, false)
-            if (hy > 0) arrow(KeyEvent.KEYCODE_DPAD_DOWN, SRC_AXIS, false)
-        }
+        dpadDevice = ev.deviceId
+        axisDpad(ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y))
 
         val mag = FloatArray(2) { hypot(stickX[it], stickY[it]) }
         if (mag[0] > DEADZONE || mag[1] > DEADZONE) {
@@ -412,8 +419,6 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         console.goalX[side] = center[0]
     }
 
-    private fun Float.toHat() = if (this < -0.5f) -1 else if (this > 0.5f) 1 else 0
-
     // Trackpad mode: the stick's position is the cursor's position (see TrackpadMapping).
     private val mapped = FloatArray(2)
     private val sticky = arrayOfNulls<Key>(2)
@@ -486,32 +491,74 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         ticking = false
         handler.removeCallbacks(clearFlash)
+        repeatArrow(KeyEvent.KEYCODE_UNKNOWN)
     }
 
-    // Many controllers report triggers and the D-pad both as axes and as buttons. Whichever
-    // arrives first wins; the other source is ignored if it follows within DEDUPE_MS.
-    private val lastFire = HashMap<Int, Pair<Long, Int>>()
-
-    private fun firstOf(id: Int, src: Int): Boolean {
-        val now = SystemClock.uptimeMillis()
-        val last = lastFire[id]
-        if (last != null && last.second != src && now - last.first < DEDUPE_MS) return false
-        lastFire[id] = now to src
-        return true
+    /**
+     * The keyboard left the screen. Buttons that come up from here on go unseen, so count them all
+     * as released. Not for a move to another field: a trigger that typed the enter key is often
+     * still on its way down then, and must not type again there.
+     */
+    fun onHidden() {
+        stop()
+        triggers.forEach { it.release() }
+        dpad.values.forEach { it.release() }
+        hat = emptySet()
     }
 
     private fun axisTrigger(side: Int, v: Float) {
-        if (!triggerDown[side] && v > TRIGGER_PRESS) {
-            triggerDown[side] = true
-            trigger(side, SRC_AXIS)
-        } else if (triggerDown[side] && v < TRIGGER_RELEASE) {
-            triggerDown[side] = false
+        if (v > TRIGGER_PRESS) {
+            if (triggers[side].axisDown()) trigger(side)
+        } else if (v < TRIGGER_RELEASE) {
+            triggers[side].axisUp()
         }
     }
 
-    /** A trigger press (button or axis). Types, unless shoulders and triggers are swapped. */
-    private fun trigger(side: Int, src: Int) {
-        if (!firstOf(TRIGGER_ID_BASE + side, src)) return
+    private fun axisDpad(x: Float, y: Float) {
+        val held = buildSet {
+            if (x < -HAT_PRESS) add(KeyEvent.KEYCODE_DPAD_LEFT)
+            if (x > HAT_PRESS) add(KeyEvent.KEYCODE_DPAD_RIGHT)
+            if (y < -HAT_PRESS) add(KeyEvent.KEYCODE_DPAD_UP)
+            if (y > HAT_PRESS) add(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        if (held == hat) return
+        for (code in hat - held) dpad.getValue(code).axisUp()
+        for (code in held - hat) {
+            if (dpad.getValue(code).axisDown()) {
+                ime.sendArrow(code)
+                repeatArrow(code)
+            }
+        }
+        hat = held
+        // When the thumb rolls back from a diagonal, go on with the direction that is still held.
+        if (repeatingArrow != KeyEvent.KEYCODE_UNKNOWN && repeatingArrow !in held) {
+            repeatArrow(held.firstOrNull() ?: KeyEvent.KEYCODE_UNKNOWN)
+        }
+    }
+
+    /** The direction this class repeats while the axis holds it. Android itself repeats held keys. */
+    private var repeatingArrow = KeyEvent.KEYCODE_UNKNOWN
+    private var dpadDevice = 0
+    private val arrowRepeat = object : Runnable {
+        override fun run() {
+            // A controller that disconnects never reports the release.
+            if (InputDevice.getDevice(dpadDevice) == null) return repeatArrow(KeyEvent.KEYCODE_UNKNOWN)
+            ime.sendArrow(repeatingArrow)
+            handler.postDelayed(this, ViewConfiguration.getKeyRepeatDelay().toLong())
+        }
+    }
+
+    /** Starts repeating [keyCode] after the delay of a held key, or stops for KEYCODE_UNKNOWN. */
+    private fun repeatArrow(keyCode: Int) {
+        repeatingArrow = keyCode
+        handler.removeCallbacks(arrowRepeat)
+        if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
+            handler.postDelayed(arrowRepeat, ViewConfiguration.getKeyRepeatTimeout().toLong())
+        }
+    }
+
+    /** A trigger press. Types, unless shoulders and triggers are swapped. */
+    private fun trigger(side: Int) {
         if (prefs.swapShoulders) modifier(side) else typeSide(side)
     }
 
@@ -527,10 +574,6 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
     val shiftButton get() = if (prefs.swapShoulders) "L2" else "L1"
     val layerButton get() = if (prefs.swapShoulders) "R2" else "R1"
 
-    private fun arrow(keyCode: Int, src: Int, repeat: Boolean) {
-        if (repeat || firstOf(keyCode, src)) ime.sendArrow(keyCode)
-    }
-
     companion object {
         private val HOME_X = floatArrayOf(0.7f, 0.3f) // 'f' and 'j'
         private val HOME_KEYS = arrayOf("f", "j")
@@ -541,11 +584,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         private const val RELEASE_GRACE_MS = 90L
         private const val TRIGGER_PRESS = 0.55f
         private const val TRIGGER_RELEASE = 0.25f
-        private const val DEDUPE_MS = 150L
+        private const val HAT_PRESS = 0.5f
         private const val DOUBLE_TAP_MS = 400L
         private const val FLASH_MS = 140L
-        private const val SRC_KEY = 1
-        private const val SRC_AXIS = 2
-        private const val TRIGGER_ID_BASE = 10_000
     }
 }
