@@ -34,8 +34,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
+
+    testOptions {
+        // Lets Robolectric see the merged manifest and resources.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // Runs the keyboard service itself against Android's own input method classes.
+    testImplementation("org.robolectric:robolectric:4.17")
 }
