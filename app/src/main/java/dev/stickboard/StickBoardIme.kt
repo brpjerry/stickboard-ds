@@ -53,7 +53,8 @@ class StickBoardIme : InputMethodService() {
         kc = KeyboardController(this, prefs)
         secondary = SecondaryScreen(this, kc, prefs)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
-        prefs.onChange { if (isInputViewShown) updateNavBarColor() }
+        chosenScreen = prefs.screen
+        prefs.onChange(::onSettingChanged)
     }
 
     override fun onDestroy() {
@@ -141,6 +142,18 @@ class StickBoardIme : InputMethodService() {
         if (isInputViewShown) updatePlacement()
     }
 
+    /** Applies a changed setting to the open keyboard, e.g. while dragging a slider in settings. */
+    private fun onSettingChanged() {
+        if (prefs.screen != chosenScreen) {
+            chosenScreen = prefs.screen
+            keepUnderApp = false
+        }
+        if (isInputViewShown) {
+            updatePlacement()
+            updatePreview()
+        }
+    }
+
     // ---- placement ----
 
     private fun imeDisplayId(): Int {
@@ -171,6 +184,9 @@ class StickBoardIme : InputMethodService() {
 
     /** Set with the Select button: keep the keyboard under the app even when another screen is available. */
     private var keepUnderApp = false
+
+    /** The screen setting as last seen. Choosing another one ends [keepUnderApp]. */
+    private var chosenScreen = Prefs.SCREEN_AUTO
 
     fun onSelectButton() {
         if (kc.dualScreen) {
