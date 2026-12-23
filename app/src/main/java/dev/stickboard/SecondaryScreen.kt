@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /**
  * Hosts the keyboard on a screen other than the one the IME window is on, as an overlay that
@@ -113,7 +114,7 @@ class SecondaryScreen(private val ime: Context, private val kc: KeyboardControll
         if (height == WindowManager.LayoutParams.MATCH_PARENT) 0 else (screenHeight(ctx) - height).coerceAtLeast(0)
 
     private fun yFor(ctx: Context, height: Int): Int =
-        (freeSpace(ctx, height) * prefs.secondaryPosition.coerceIn(0f, 1f)).toInt()
+        (freeSpace(ctx, height) * prefs.secondaryPosition.coerceIn(0f, 1f)).roundToInt()
 
     private fun layoutParams(ctx: Context) = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,

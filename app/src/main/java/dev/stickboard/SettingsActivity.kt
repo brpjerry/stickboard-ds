@@ -18,6 +18,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 class SettingsActivity : Activity() {
 
@@ -69,7 +70,7 @@ class SettingsActivity : Activity() {
             updateModeSliders()
         }
 
-        slider(R.id.speed, R.id.speed_label, ((prefs.cursorSpeed - 0.6f) * 10).toInt(),
+        slider(R.id.speed, R.id.speed_label, ((prefs.cursorSpeed - 0.6f) * 10).roundToInt(),
             { "Cursor speed (relative mode): %.1f".format(0.6f + it / 10f) }) {
             prefs.cursorSpeed = 0.6f + it / 10f
         }
