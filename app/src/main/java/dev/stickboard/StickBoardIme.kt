@@ -119,7 +119,7 @@ class StickBoardIme : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         secondary.hide()
-        kc.stop()
+        kc.onHidden()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -272,6 +272,7 @@ class StickBoardIme : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        kc.onGamepadKeyUp(keyCode)
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
     }

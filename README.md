@@ -21,7 +21,7 @@ right half, and the matching trigger types the key under that cursor. Touch typi
 | L1 | shift; press twice quickly for caps lock |
 | R1 | symbols / letters |
 | Start | enter, or the field's action (Go, Send, Done…) |
-| D-pad | move the text caret |
+| D-pad | move the text caret (hold to repeat) |
 | B | hide the keyboard |
 | Select | dual-screen: move the keyboard between screens; single screen: switch keyboard |
 
