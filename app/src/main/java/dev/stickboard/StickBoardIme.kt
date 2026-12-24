@@ -94,11 +94,21 @@ class StickBoardIme : InputMethodService() {
     private val gap = RectF()
     private val viewPos = IntArray(2)
 
-    /** With a see-through middle, let touches between the halves reach the app underneath. */
+    /**
+     * Without keys in this window, as when they are on the other screen, let the app use its whole
+     * screen. With a see-through middle, let touches between the halves reach the app underneath.
+     */
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        val view = inlineView ?: return
         val decor = window?.window?.decorView ?: return
+        val view = inlineView
+        if (view == null) {
+            outInsets.contentTopInsets = decor.height
+            outInsets.visibleTopInsets = decor.height
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.setEmpty()
+            return
+        }
         if (!prefs.transparentMiddle || !view.isLaidOut) return
         view.gapRect(gap)
         view.getLocationInWindow(viewPos)
@@ -235,6 +245,19 @@ class StickBoardIme : InputMethodService() {
             inlineView = null
         }
         updateNavBarColor()
+        setImeNavBarShown(show)
+        // onComputeInsets only runs again after a layout.
+        c.requestLayout()
+    }
+
+    /**
+     * With gesture navigation Android draws hide-keyboard and switch-keyboard buttons at the bottom
+     * of the IME window. Since Android 15 the IME can hide them, as this window's caption bar.
+     */
+    private fun setImeNavBarShown(show: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val controller = window.window?.insetsController ?: return
+        if (show) controller.show(WindowInsets.Type.captionBar()) else controller.hide(WindowInsets.Type.captionBar())
     }
 
     /**

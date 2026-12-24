@@ -79,5 +79,9 @@ StickBoard leaves that window empty and draws the keyboard in a non-focusable ov
 screen. That needs the "display over other apps" permission, and the overlay never takes focus, so
 the field on the top screen keeps receiving input.
 
+Meanwhile the empty window takes no space from the app. On Android 15 and newer it also hides the
+hide-keyboard and switch-keyboard buttons that gesture navigation puts there: use B or the back gesture
+to hide the keyboard. Android's gesture handle stays, because apps can't hide it while a keyboard is open.
+
 Apps that can hide other apps' overlays (Settings, the permission controller, Play sign-in) would make
 that overlay invisible. For those apps the keyboard goes under the app instead.
