@@ -272,8 +272,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
     fun onGamepadKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val repeat = event.repeatCount > 0
         when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> if (!repeat && triggers[0].keyDown()) trigger(0)
-            KeyEvent.KEYCODE_BUTTON_R2 -> if (!repeat && triggers[1].keyDown()) trigger(1)
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (!repeat && triggers[0].keyDown(event.deviceId)) trigger(0)
+            KeyEvent.KEYCODE_BUTTON_R2 -> if (!repeat && triggers[1].keyDown(event.deviceId)) trigger(1)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (!repeat) shoulder(0)
             KeyEvent.KEYCODE_BUTTON_R1 -> if (!repeat) shoulder(1)
             KeyEvent.KEYCODE_BUTTON_THUMBL -> if (!repeat) typeSide(0)
@@ -287,7 +287,7 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 // Android repeats a held key; leave that to the axis if it is already repeating.
-                val moves = if (repeat) keyCode != repeatingArrow else dpad.getValue(keyCode).keyDown()
+                val moves = if (repeat) keyCode != repeatingArrow else dpad.getValue(keyCode).keyDown(event.deviceId)
                 if (moves) ime.sendArrow(keyCode)
             }
             else -> return false
@@ -304,7 +304,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         }
     }
 
-    // Sticks, triggers and D-pad as last reported.
+    // Sticks, triggers and D-pad as last reported. Axes are those of axisDevice, the last one to report any.
+    private var axisDevice = 0
     private val stickX = FloatArray(2)
     private val stickY = FloatArray(2)
     private val triggers = Array(2) { HeldButton() }
@@ -321,6 +322,7 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         val dev = ev.device
         val zRz = dev == null ||
             (dev.getMotionRange(MotionEvent.AXIS_Z) != null && dev.getMotionRange(MotionEvent.AXIS_RZ) != null)
+        axisDevice = ev.deviceId
         stickX[0] = ev.getAxisValue(MotionEvent.AXIS_X)
         stickY[0] = ev.getAxisValue(MotionEvent.AXIS_Y)
         stickX[1] = ev.getAxisValue(if (zRz) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX)
@@ -328,7 +330,6 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
 
         axisTrigger(0, maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE)))
         axisTrigger(1, maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS)))
-        dpadDevice = ev.deviceId
         axisDpad(ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y))
 
         val mag = FloatArray(2) { hypot(stickX[it], stickY[it]) }
@@ -506,6 +507,22 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         hat = emptySet()
     }
 
+    /**
+     * A controller disconnected. It never reports the release of what it held, so let go of that here:
+     * its sticks go to rest and its buttons come up. What another controller holds stays held.
+     */
+    fun onControllerGone(id: Int) {
+        triggers.forEach { it.keyGone(id) }
+        dpad.values.forEach { it.keyGone(id) }
+        if (id != axisDevice) return
+        stickX.fill(0f)
+        stickY.fill(0f)
+        for (s in 0..1) axisTrigger(s, 0f)
+        axisDpad(0f, 0f)
+        if (prefs.trackpadMode) for (s in 0..1) applyTrackpad(s)
+        invalidate()
+    }
+
     private fun axisTrigger(side: Int, v: Float) {
         if (v > TRIGGER_PRESS) {
             if (triggers[side].axisDown()) trigger(side)
@@ -538,11 +555,8 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
 
     /** The direction this class repeats while the axis holds it. Android itself repeats held keys. */
     private var repeatingArrow = KeyEvent.KEYCODE_UNKNOWN
-    private var dpadDevice = 0
     private val arrowRepeat = object : Runnable {
         override fun run() {
-            // A controller that disconnects never reports the release.
-            if (InputDevice.getDevice(dpadDevice) == null) return repeatArrow(KeyEvent.KEYCODE_UNKNOWN)
             ime.sendArrow(repeatingArrow)
             handler.postDelayed(this, ViewConfiguration.getKeyRepeatDelay().toLong())
         }
