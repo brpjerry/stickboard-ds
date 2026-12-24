@@ -34,13 +34,14 @@ class TestIme {
     private val input: InputMethod = service.onCreateInputMethodInterface()
     private val inputManager =
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(InputManager::class.java))
-    private val axes = MotionEvent.PointerCoords()
+
+    /** The connected controllers by device id, each with its axes as last reported. */
+    private val controllers = LinkedHashMap<Int, MotionEvent.PointerCoords>()
 
     init {
-        val sources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
-        val controller = InputDeviceBuilder.newBuilder().setId(CONTROLLER).setSources(sources)
-        for (axis in STICKS) controller.addMotionRange(axis, InputDevice.SOURCE_JOYSTICK, -1f, 1f, 0f, 0f, 0f)
-        inputManager.addInputDevice(controller.build())
+        // Android's own virtual keyboard, always the first device. Android relies on that when others disconnect.
+        inputManager.addInputDevice(InputDeviceBuilder.newBuilder().setId(VIRTUAL_KEYBOARD).build())
+        connectController(CONTROLLER)
         // Frames take time, as on a device; by default Robolectric runs them all at once.
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
@@ -61,6 +62,9 @@ class TestIme {
     /** What an app's restartInput does, for example after it set the field's text itself. */
     fun restart(editor: TestEditor) = input.restartInput(editor, editor.info)
 
+    /** The field stops using the keyboard, while the keyboard's window is still up. */
+    fun finishInputView() = service.onFinishInputView(false)
+
     fun hide() {
         service.hideWindow()
         passTime(0)
@@ -73,13 +77,13 @@ class TestIme {
         looper.idleFor(Duration.ofMillis(ms % FRAME_MS))
     }
 
-    fun keyDown(code: Int, repeat: Int = 0) {
-        service.onKeyDown(code, key(KeyEvent.ACTION_DOWN, code, repeat))
+    fun keyDown(code: Int, repeat: Int = 0, controller: Int = CONTROLLER) {
+        service.onKeyDown(code, key(KeyEvent.ACTION_DOWN, code, repeat, controller))
         passTime(0)
     }
 
     fun keyUp(code: Int) {
-        service.onKeyUp(code, key(KeyEvent.ACTION_UP, code, 0))
+        service.onKeyUp(code, key(KeyEvent.ACTION_UP, code, 0, CONTROLLER))
         passTime(0)
     }
 
@@ -88,32 +92,55 @@ class TestIme {
         keyUp(code)
     }
 
-    private fun key(action: Int, code: Int, repeat: Int): KeyEvent {
+    private fun key(action: Int, code: Int, repeat: Int, controller: Int): KeyEvent {
         val now = SystemClock.uptimeMillis()
-        return KeyEvent(now, now, action, code, repeat, 0, CONTROLLER, 0, 0, InputDevice.SOURCE_GAMEPAD)
+        return KeyEvent(now, now, action, code, repeat, 0, controller, 0, 0, InputDevice.SOURCE_GAMEPAD)
     }
 
-    /** Android sends no release for what was held. */
-    fun disconnectController() = inputManager.removeInputDevice(CONTROLLER)
+    /** Connects a controller with everything at rest. Android gives one that comes back a new [id]. */
+    fun connectController(id: Int) {
+        val sources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
+        val controller = InputDeviceBuilder.newBuilder().setId(id).setSources(sources)
+        for (axis in STICKS) controller.addMotionRange(axis, InputDevice.SOURCE_JOYSTICK, -1f, 1f, 0f, 0f, 0f)
+        inputManager.addInputDevice(controller.build())
+        controllers[id] = MotionEvent.PointerCoords()
+    }
 
-    /** Reports the controller's axes with [changes] applied; the others keep their last value, as on a real one. */
-    fun move(vararg changes: Pair<Int, Float>) {
+    /** Android tells apps which controller is gone, but sends no release for what was held on it. */
+    fun disconnectController(id: Int = CONTROLLER) {
+        controllers -= id
+        // Robolectric only drops the device. Pass on the list of those left, as Android's input service does.
+        val left = (listOf(VIRTUAL_KEYBOARD) + controllers.keys).flatMap { listOf(it, 0) }.toIntArray()
+        val manager = ReflectionHelpers.callStaticMethod<Any>(
+            Class.forName("android.hardware.input.InputManagerGlobal"), "getInstance",
+        )
+        ReflectionHelpers.callInstanceMethod<Any?>(
+            manager, "onInputDevicesChanged", ClassParameter.from(IntArray::class.java, left),
+        )
+        passTime(FRAME_MS) // The news waits for a redraw that is due.
+    }
+
+    /** Reports a controller's axes with [changes] applied; the others keep their last value, as on a real one. */
+    fun move(vararg changes: Pair<Int, Float>, controller: Int = CONTROLLER) {
+        val axes = controllers.getValue(controller)
         for ((axis, value) in changes) axes.setAxisValue(axis, value)
         val now = SystemClock.uptimeMillis()
         val pointer = MotionEvent.PointerProperties().apply { id = 0 }
         val event = MotionEvent.obtain(
             now, now, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(axes),
-            0, 0, 1f, 1f, CONTROLLER, 0, InputDevice.SOURCE_JOYSTICK, 0,
+            0, 0, 1f, 1f, controller, 0, InputDevice.SOURCE_JOYSTICK, 0,
         )
         service.onGenericMotionEvent(event)
         event.recycle()
         passTime(0)
     }
 
-    private companion object {
-        const val FRAME_MS = 16L
+    companion object {
+        /** The controller that is connected from the start. */
         const val CONTROLLER = 7
-        val STICKS = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+        private const val VIRTUAL_KEYBOARD = -1
+        private const val FRAME_MS = 16L
+        private val STICKS = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
     }
 }
 

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.Region
 import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
 import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -48,18 +49,26 @@ class StickBoardIme : InputMethodService() {
         override fun onDisplayChanged(displayId: Int) = onDisplaysChanged()
     }
 
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) = kc.onControllerGone(deviceId)
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+    }
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         kc = KeyboardController(this, prefs)
         secondary = SecondaryScreen(this, kc, prefs)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
+        getSystemService(InputManager::class.java).registerInputDeviceListener(inputDeviceListener, handler)
         chosenScreen = prefs.screen
         prefs.onChange(::onSettingChanged)
     }
 
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        getSystemService(InputManager::class.java).unregisterInputDeviceListener(inputDeviceListener)
         secondary.hide()
         kc.stop()
         super.onDestroy()
