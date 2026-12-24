@@ -517,8 +517,12 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         if (id != axisDevice) return
         stickX.fill(0f)
         stickY.fill(0f)
+        console.reset()
         for (s in 0..1) axisTrigger(s, 0f)
         axisDpad(0f, 0f)
+        // The key aimed at last stays current for a moment after a release, but here nothing would redraw it later.
+        sticky.fill(null)
+        lastAimed.fill(null)
         if (prefs.trackpadMode) for (s in 0..1) applyTrackpad(s)
         invalidate()
     }

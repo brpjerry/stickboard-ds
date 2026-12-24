@@ -21,6 +21,8 @@ class ControllerDisconnectTest {
     /** Both cursors, as left x, left y, right x, right y. */
     private val cursors get() = ime.service.kc.run { listOf(cursorX[0], cursorY[0], cursorX[1], cursorY[1]) }
 
+    private val highlighted get() = listOf(0, 1).map { ime.service.kc.hoveredKey(it) }
+
     private fun open(mode: Prefs.CursorMode) {
         ime.prefs.cursorMode = mode
         ime.open(field)
@@ -75,12 +77,29 @@ class ControllerDisconnectTest {
 
     // Bugs caught: 0, False positives: 0
     @Test
+    fun aConsolePushHeldWhenTheControllerWentAwayDoesNotSwallowTheNextOne() {
+        open(Prefs.CursorMode.CONSOLE)
+        ime.move(MotionEvent.AXIS_X to -1f)
+        val oneStep = cursors
+        // The app hides the keyboard and shows it for the same field again. No frame runs in between.
+        ime.finishInputView()
+        ime.disconnectController()
+        ime.restart(field)
+        ime.connectController(BACK)
+        ime.move(MotionEvent.AXIS_X to -1f, controller = BACK)
+        assertNotEquals(oneStep, cursors)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
     fun trackpadCursorsRestAsWhenTheSticksAreLetGo() {
         open(Prefs.CursorMode.TRACKPAD)
         val resting = cursors
+        val restingKeys = highlighted
         tiltBothSticks()
         assertNotEquals(resting, cursors)
         ime.disconnectController()
+        assertEquals("the redraw shows the keys under the cursors", restingKeys, highlighted)
         assertCursorsStay(resting)
     }
 
@@ -106,16 +125,24 @@ class ControllerDisconnectTest {
 
     // Bugs caught: 0, False positives: 0
     @Test
-    fun theFirstDpadPressAfterReconnectingMovesTheCaret() {
-        ime.open(field)
-        ime.move(MotionEvent.AXIS_HAT_X to -1f)
-        ime.disconnectController()
-        ime.passTime(REPEAT_DELAY + 500)
-        assertEquals("no repeat without a controller", listOf(LEFT), field.arrows)
+    fun theFirstDpadPressAfterReconnectingMovesTheCaretWhicheverWayItIsReported() {
+        for ((keyBefore, axisBefore) in WAYS) for ((keyAfter, axisAfter) in WAYS) {
+            ime.open(field)
+            ime.connectController(GONE)
+            field.arrows.clear()
+            if (keyBefore) ime.keyDown(LEFT, controller = GONE)
+            if (axisBefore) ime.move(MotionEvent.AXIS_HAT_X to -1f, controller = GONE)
+            ime.disconnectController(GONE)
+            ime.passTime(REPEAT_DELAY + 500)
+            val case = "key $keyBefore, axis $axisBefore, then key $keyAfter, axis $axisAfter"
+            assertEquals("$case: no repeat without a controller", listOf(LEFT), field.arrows)
 
-        ime.connectController(BACK)
-        ime.move(MotionEvent.AXIS_HAT_X to -1f, controller = BACK)
-        assertEquals(listOf(LEFT, LEFT), field.arrows)
+            ime.connectController(BACK)
+            if (axisAfter) ime.move(MotionEvent.AXIS_HAT_X to -1f, controller = BACK)
+            if (keyAfter) ime.keyDown(LEFT, controller = BACK)
+            assertEquals(case, listOf(LEFT, LEFT), field.arrows)
+            ime.disconnectController(BACK)
+        }
     }
 
     // Bugs caught: 0, False positives: 0
@@ -170,7 +197,7 @@ class ControllerDisconnectTest {
         const val GONE = 8
         const val BACK = 9
 
-        /** How a trigger is reported: as a key, as an axis, or both. */
+        /** How a trigger or the D-pad is reported: as a key, as an axis, or both. */
         val WAYS = listOf(true to false, false to true, true to true)
         const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
         const val L2 = KeyEvent.KEYCODE_BUTTON_L2

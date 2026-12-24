@@ -62,6 +62,9 @@ class TestIme {
     /** What an app's restartInput does, for example after it set the field's text itself. */
     fun restart(editor: TestEditor) = input.restartInput(editor, editor.info)
 
+    /** The field stops using the keyboard, while the keyboard's window is still up. */
+    fun finishInputView() = service.onFinishInputView(false)
+
     fun hide() {
         service.hideWindow()
         passTime(0)
