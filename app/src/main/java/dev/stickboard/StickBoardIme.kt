@@ -95,20 +95,20 @@ class StickBoardIme : InputMethodService() {
     private val viewPos = IntArray(2)
 
     /**
-     * With the keys on the other screen, let the app use its whole screen. With a see-through
-     * middle, let touches between the halves reach the app underneath.
+     * Without keys in this window, as when they are on the other screen, let the app use its whole
+     * screen. With a see-through middle, let touches between the halves reach the app underneath.
      */
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
         val decor = window?.window?.decorView ?: return
-        if (secondary.isShowing) {
+        val view = inlineView
+        if (view == null) {
             outInsets.contentTopInsets = decor.height
             outInsets.visibleTopInsets = decor.height
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.setEmpty()
             return
         }
-        val view = inlineView ?: return
         if (!prefs.transparentMiddle || !view.isLaidOut) return
         view.gapRect(gap)
         view.getLocationInWindow(viewPos)
