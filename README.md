@@ -53,6 +53,9 @@ moves it up or down; the position is remembered.
 under the app, touches in that gap go to the app; on the other screen they're ignored, because
 Android blocks touches that pass through another app's overlay.
 
+A touch that just misses the keys, by up to about half a key, counts as the nearest one. On the other
+screen that includes a thin strip above and below the keyboard.
+
 ## Voice typing
 
 Hold R3 and talk, or tap the mic key to start and again to stop. The words appear in the field as you speak
@@ -97,8 +100,12 @@ release. See [docs/releasing.md](docs/releasing.md).
 
 Android always puts the IME window on the screen of the focused text field. On a dual-screen device
 StickBoard leaves that window empty and draws the keyboard in a non-focusable overlay on the other
-screen. That needs the "display over other apps" permission, and the overlay never takes focus, so
+screen. That needs the "display over other apps" permission. The overlay doesn't take focus, so
 the field on the top screen keeps receiving input.
+
+There is one exception. Touching something behind the keyboard, such as a launcher, makes Android send the
+controller's input there. The next touch on the keyboard then gives the overlay the focus, and it handles
+the controller itself until you go back to the app.
 
 Meanwhile the empty window takes no space from the app. On Android 15 and newer it also hides the
 hide-keyboard and switch-keyboard buttons that gesture navigation puts there: use B or the back gesture

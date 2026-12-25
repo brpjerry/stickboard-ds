@@ -353,27 +353,38 @@ class StickBoardIme : InputMethodService() {
         return InputDevice.getDevice(event.deviceId)?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true
     }
 
+    // Android passes the app's input here first. The keyboard on the other screen can also get some itself.
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (isInputViewShown && isFromGamepad(event) && kc.onGamepadKeyDown(keyCode, event)) {
+        if (isFromGamepad(event)) secondary.onAppHasController()
+        return onControllerKey(event) || super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent) = onControllerKey(event) || super.onKeyUp(keyCode, event)
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) secondary.onAppHasController()
+        return onControllerMotion(event) || super.onGenericMotionEvent(event)
+    }
+
+    /** Handles a key if it is a controller's. Returns true if it was used. */
+    fun onControllerKey(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (!isInputViewShown || !isFromGamepad(event) || !kc.onGamepadKeyDown(keyCode, event)) return false
             consumedKeys += keyCode
             return true
         }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         kc.onGamepadKeyUp(keyCode)
-        if (consumedKeys.remove(keyCode)) return true
-        return super.onKeyUp(keyCode, event)
+        return consumedKeys.remove(keyCode)
     }
 
-    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (isInputViewShown && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            kc.onJoystickMotion(event)
-            // Swallow stick motion so the app doesn't also scroll or turn it into D-pad presses.
-            return true
-        }
-        return super.onGenericMotionEvent(event)
+    /** Handles the sticks, triggers and D-pad of a controller. Returns true if the event was used. */
+    fun onControllerMotion(event: MotionEvent): Boolean {
+        if (!isInputViewShown || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
+        kc.onJoystickMotion(event)
+        // Swallow stick motion so the app doesn't also scroll or turn it into D-pad presses.
+        return true
     }
 
     // ---- editing, called by KeyboardController ----
