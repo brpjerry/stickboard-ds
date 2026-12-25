@@ -94,6 +94,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_NUMBER_ROW, true)
         set(v) = sp.edit().putBoolean(KEY_NUMBER_ROW, v).apply()
 
+    /** Fix clear typos on space, with the device's spell checker. */
+    var fixTypos: Boolean
+        get() = sp.getBoolean(KEY_FIX_TYPOS, true)
+        set(v) = sp.edit().putBoolean(KEY_FIX_TYPOS, v).apply()
+
     var haptics: Boolean
         get() = sp.getBoolean(KEY_HAPTICS, true)
         set(v) = sp.edit().putBoolean(KEY_HAPTICS, v).apply()
@@ -112,6 +117,7 @@ class Prefs(context: Context) {
         private const val KEY_SECONDARY_HEIGHT = "secondary_height_pct"
         private const val KEY_INLINE_HEIGHT = "inline_height_pct"
         private const val KEY_HAPTICS = "haptics"
+        private const val KEY_FIX_TYPOS = "fix_typos"
         private const val KEY_NUMBER_ROW = "number_row"
         private const val KEY_KEYBOARD_WIDTH = "keyboard_width_pct"
         private const val KEY_SECONDARY_POSITION = "secondary_position"

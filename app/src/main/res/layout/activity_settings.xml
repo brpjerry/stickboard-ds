@@ -124,6 +124,13 @@
             android:text="Number row above the letters (digits are always on the symbols layer)" />
 
         <Switch
+            android:id="@+id/fix_typos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="Fix typos on space, with the device's spell checker (Backspace right after takes a fix back)" />
+
+        <Switch
             android:id="@+id/transparent_middle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
