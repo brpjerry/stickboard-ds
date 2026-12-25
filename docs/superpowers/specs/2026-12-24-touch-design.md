@@ -30,11 +30,13 @@ half a key further, so it belongs with autocomplete.
 - **Under the app** the window doesn't grow: above it is the app. With a see-through middle, the 24 dp of the gap
   next to each half type instead of reaching the app.
 - **Taking the controller back:** a touch outside the keyboard's window on that screen may have moved the
-  controller's focus. After one, the next touch on the keyboard makes its window focusable, and it hands the
-  controller's input to the same code as before. It never becomes the target of the keyboard itself, so the app
-  keeps its field.
-- **Giving it up:** another touch outside, or controller input that arrives through the app again, makes the
-  window unfocusable as before.
+  controller's focus. After one, unless controller input still arrives through the app, the next touch on the
+  keyboard opens an invisible activity on the app's screen that closes at once. That moves the focus there, and
+  the app keeps its field. The app is paused for about 50 ms.
 
-The owner's Retroid Pocket Duo (Android 16) showed the problem with taps through its real touch panel, and a
-trial build with the focus change fixed it.
+The first version made the keyboard's own window focusable instead. When that window gave the focus up, the
+launcher behind it got it, Android took the launcher for the app being typed in, and the keyboard closed and
+didn't open again until the user switched apps. Adding a focusable window on the app's screen, or making the
+empty keyboard window there focusable, didn't move the controller.
+
+The owner's Retroid Pocket Duo (Android 16) showed all of this with taps through its real touch panel.

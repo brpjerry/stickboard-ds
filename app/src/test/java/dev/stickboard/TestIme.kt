@@ -81,21 +81,13 @@ class TestIme {
         looper.idleFor(Duration.ofMillis(ms % FRAME_MS))
     }
 
-    /**
-     * The window that has the controller's focus, if that isn't the app's. What the app's window gets goes to
-     * the keyboard service first.
-     */
-    var focused: View? = null
-
     fun keyDown(code: Int, repeat: Int = 0, controller: Int = CONTROLLER) {
-        val event = key(KeyEvent.ACTION_DOWN, code, repeat, controller)
-        focused?.dispatchKeyEvent(event) ?: service.onKeyDown(code, event)
+        service.onKeyDown(code, key(KeyEvent.ACTION_DOWN, code, repeat, controller))
         passTime(0)
     }
 
     fun keyUp(code: Int) {
-        val event = key(KeyEvent.ACTION_UP, code, 0, CONTROLLER)
-        focused?.dispatchKeyEvent(event) ?: service.onKeyUp(code, event)
+        service.onKeyUp(code, key(KeyEvent.ACTION_UP, code, 0, CONTROLLER))
         passTime(0)
     }
 
@@ -160,7 +152,7 @@ class TestIme {
             now, now, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(axes),
             0, 0, 1f, 1f, controller, 0, InputDevice.SOURCE_JOYSTICK, 0,
         )
-        focused?.dispatchGenericMotionEvent(event) ?: service.onGenericMotionEvent(event)
+        service.onGenericMotionEvent(event)
         event.recycle()
         passTime(0)
     }

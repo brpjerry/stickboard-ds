@@ -10,19 +10,17 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.window.OnBackInvokedDispatcher
 import kotlin.math.roundToInt
 
 /**
  * Hosts the keyboard on a screen other than the one the IME window is on, as an overlay without focus,
- * so the app keeps its focused text field and keeps routing input to us. See [Root] for the exception.
+ * so the app keeps its focused text field and keeps routing input to us.
  */
 class SecondaryScreen(private val ime: StickBoardIme, private val kc: KeyboardController, private val prefs: Prefs) :
     KeyboardView.DragHost {
@@ -179,73 +177,39 @@ class SecondaryScreen(private val ime: StickBoardIme, private val kc: KeyboardCo
         if (lp.y != oldY || lp.height != oldHeight) wm?.updateViewLayout(view, lp)
     }
 
-    // ---- the controller's focus ----
+    // ---- the controller ----
 
-    /** When something behind the keyboard was touched, until the controller's input comes through the app again. */
+    /** When something behind the keyboard was touched, until the app has the controller again. */
     private var touchedBehindAt: Long? = null
 
     /**
      * Touching something behind the keyboard, such as a launcher, makes Android send the controller's input
-     * there instead of to the app and so to us. The next touch on the keyboard takes it back: the window then
-     * has the focus itself and passes the input on. It stays out of the way of the app's text field.
+     * there instead of to the app and so to us. The next touch on the keyboard gives it back to the app.
+     *
+     * This window must not take the focus for that. Whatever is behind it would get the focus when the window
+     * gives it up, and Android then takes that for the app to type in, so the keyboard closes and won't reopen.
      */
     private inner class Root(ctx: Context) : LinearLayout(ctx) {
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            // Newer versions of Android report Back this way instead of as a key.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-                ime.hideKeyboard()
-            }
-        }
-
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_OUTSIDE -> {
                     touchedBehindAt = SystemClock.uptimeMillis()
-                    takeFocus(false)
                     return true
                 }
-                MotionEvent.ACTION_DOWN -> if (touchedBehindAt != null && kc.controllerPresent) takeFocus(true)
+                MotionEvent.ACTION_DOWN -> if (touchedBehindAt != null && kc.controllerPresent) {
+                    touchedBehindAt = null
+                    FocusActivity.moveControllerTo(ime.imeDisplayId(), ime)
+                }
             }
             return super.dispatchTouchEvent(e)
         }
-
-        override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-            if (e.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) ime.hideKeyboard()
-                return true
-            }
-            return ime.onControllerKey(e) || super.dispatchKeyEvent(e)
-        }
-
-        override fun dispatchGenericMotionEvent(e: MotionEvent) =
-            ime.onControllerMotion(e) || super.dispatchGenericMotionEvent(e)
     }
 
-    /** The controller's input came through the app, so the app has the focus. */
+    /** The controller's input came through the app. */
     fun onAppHasController() {
         val touchedAt = touchedBehindAt ?: return
         // Input from around the time of the touch was still on its way to the app.
-        if (SystemClock.uptimeMillis() - touchedAt < FOCUS_MOVES_MS) return
-        touchedBehindAt = null
-        takeFocus(false)
-    }
-
-    private fun takeFocus(on: Boolean) {
-        val view = root ?: return
-        val lp = view.layoutParams as? WindowManager.LayoutParams ?: return
-        val flags = if (on) {
-            // The second flag keeps this window from becoming the one the keyboard is for.
-            lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-        } else {
-            lp.flags and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM.inv() or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        }
-        if (flags == lp.flags) return
-        lp.flags = flags
-        wm?.updateViewLayout(view, lp)
+        if (SystemClock.uptimeMillis() - touchedAt >= FOCUS_MOVES_MS) touchedBehindAt = null
     }
 
     // ---- dragging (KeyboardView.DragHost) ----

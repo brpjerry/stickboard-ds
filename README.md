@@ -100,12 +100,12 @@ release. See [docs/releasing.md](docs/releasing.md).
 
 Android always puts the IME window on the screen of the focused text field. On a dual-screen device
 StickBoard leaves that window empty and draws the keyboard in a non-focusable overlay on the other
-screen. That needs the "display over other apps" permission. The overlay doesn't take focus, so
+screen. That needs the "display over other apps" permission, and the overlay never takes focus, so
 the field on the top screen keeps receiving input.
 
-There is one exception. Touching something behind the keyboard, such as a launcher, makes Android send the
-controller's input there. The next touch on the keyboard then gives the overlay the focus, and it handles
-the controller itself until you go back to the app.
+Touching something behind the keyboard, such as a launcher, makes Android send the controller's input there.
+The next touch on the keyboard brings it back by opening an invisible activity on the app's screen, which
+closes at once. The app is paused for a moment, about 50 ms, when that happens.
 
 Meanwhile the empty window takes no space from the app. On Android 15 and newer it also hides the
 hide-keyboard and switch-keyboard buttons that gesture navigation puts there: use B or the back gesture
