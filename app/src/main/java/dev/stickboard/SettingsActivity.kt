@@ -117,6 +117,7 @@ class SettingsActivity : Activity() {
         toggle(R.id.show_preview, prefs.showPreview) { prefs.showPreview = it }
         toggle(R.id.transparent_middle, prefs.transparentMiddle) { prefs.transparentMiddle = it }
         toggle(R.id.number_row, prefs.numberRow) { prefs.numberRow = it }
+        toggle(R.id.fix_typos, prefs.fixTypos) { prefs.fixTypos = it }
     }
 
     private fun toggle(id: Int, value: Boolean, onChange: (Boolean) -> Unit) {

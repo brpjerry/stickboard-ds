@@ -36,6 +36,7 @@ class StickBoardIme : InputMethodService() {
         private set
     private lateinit var secondary: SecondaryScreen
     private lateinit var voice: VoiceInput
+    private lateinit var typos: TypoFixer
     private val handler = Handler(Looper.getMainLooper())
 
     private var container: FrameLayout? = null
@@ -62,6 +63,7 @@ class StickBoardIme : InputMethodService() {
         kc = KeyboardController(this, prefs)
         secondary = SecondaryScreen(this, kc, prefs)
         voice = VoiceInput(this, voiceHost)
+        typos = TypoFixer(this, { currentInputConnection }, ::updatePreview)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
         getSystemService(InputManager::class.java).registerInputDeviceListener(inputDeviceListener, handler)
         chosenScreen = prefs.screen
@@ -72,6 +74,7 @@ class StickBoardIme : InputMethodService() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(inputDeviceListener)
         voice.cancel()
+        typos.stop()
         secondary.hide()
         kc.stop()
         super.onDestroy()
@@ -130,7 +133,11 @@ class StickBoardIme : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!restarting || isPasswordField) voice.cancel()
-        if (!restarting) lastSent = null
+        if (!restarting) {
+            lastSent = null
+            typos.forget()
+        }
+        updateTypoFixer()
         kc.onStartInput(info, restarting)
         updatePlacement()
         updatePreview()
@@ -152,6 +159,7 @@ class StickBoardIme : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         voice.cancel()
+        typos.stop()
         secondary.hide()
         kc.stop()
     }
@@ -178,6 +186,7 @@ class StickBoardIme : InputMethodService() {
         if (isInputViewShown) {
             updatePlacement()
             updatePreview()
+            updateTypoFixer()
         }
     }
 
@@ -313,6 +322,18 @@ class StickBoardIme : InputMethodService() {
         }
     }
 
+    // ---- typos ----
+
+    private fun updateTypoFixer() = if (prefs.fixTypos && fieldTakesFixes) typos.start() else typos.stop()
+
+    /** False where words must stay as typed: passwords, names, addresses, terminals, and fields that say so. */
+    private val fieldTakesFixes: Boolean get() {
+        val inputType = currentInputEditorInfo?.inputType ?: return false
+        return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && !isPasswordField &&
+            inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
+            inputType and InputType.TYPE_MASK_VARIATION !in KEPT_AS_TYPED
+    }
+
     // ---- voice typing ----
 
     private var dictated: DictatedText? = null
@@ -320,6 +341,7 @@ class StickBoardIme : InputMethodService() {
     private val voiceHost = object : VoiceInput.Host {
         override fun onVoiceStart() {
             val before = if (isRawKeyEditor) lastSent else currentInputConnection?.getTextBeforeCursor(1, 0)?.lastOrNull()
+            typos.forget()
             dictated = DictatedText(isRawKeyEditor, before) { currentInputConnection }
         }
 
@@ -397,10 +419,12 @@ class StickBoardIme : InputMethodService() {
         onManualEdit(text.lastOrNull())
         val ic = currentInputConnection ?: return
         if (isRawKeyEditor && text.length == 1) sendKeyChar(text[0]) else ic.commitText(text, 1)
+        typos.onTyped(text)
     }
 
     fun backspace() {
         onManualEdit()
+        if (typos.undo()) return
         val ic = currentInputConnection ?: return
         if (isRawKeyEditor) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -427,6 +451,7 @@ class StickBoardIme : InputMethodService() {
 
     fun enter() {
         onManualEdit()
+        typos.forget()
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -444,6 +469,7 @@ class StickBoardIme : InputMethodService() {
 
     fun sendArrow(keyCode: Int) {
         onManualEdit()
+        typos.forget()
         sendDownUpKeyEvents(keyCode)
     }
 
@@ -481,6 +507,13 @@ class StickBoardIme : InputMethodService() {
 
     companion object {
         private const val TAG = "StickBoard"
+        private val KEPT_AS_TYPED = setOf(
+            InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+            InputType.TYPE_TEXT_VARIATION_FILTER,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        )
         private const val PREVIEW_BEFORE = 40
         private const val PREVIEW_AFTER = 30
 

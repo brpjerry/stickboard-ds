@@ -12,11 +12,16 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Lets voice typing find the device's speech services. -->
     <queries>
+        <!-- Voice typing: the device's speech services. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Fixing typos: the device's spell checker and personal dictionary. -->
+        <intent>
+            <action android:name="android.service.textservice.SpellCheckerService" />
+        </intent>
+        <provider android:authorities="user_dictionary" />
     </queries>
 
     <application

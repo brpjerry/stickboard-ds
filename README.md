@@ -56,6 +56,17 @@ Android blocks touches that pass through another app's overlay.
 A touch that just misses the keys, by up to about half a key, counts as the nearest one. On the other
 screen that includes a thin strip above and below the keyboard.
 
+## Fixing typos
+
+Space fixes a clear typo in the word before it: "keybaord" becomes "keyboard". Backspace right after that takes
+the fix back, and the word then stays as you typed it until the keyboard restarts. Words in Android's personal
+dictionary are left alone, and so are words where the suggestion is far from what you typed. Fields for
+passwords, names, web addresses, email addresses and filtering lists are never changed, and neither are
+terminals. A switch in settings turns it off.
+
+It uses the spell checker chosen in Android's settings, usually the one that comes with Gboard, so that app gets
+to see the line you are typing, up to the word it checks. Without one, nothing is fixed.
+
 ## Voice typing
 
 Hold R3 and talk, or tap the mic key to start and again to stop. The words appear in the field as you speak
