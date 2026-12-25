@@ -52,17 +52,21 @@ class VoiceInput(private val context: Context, private val host: Host) {
     }
 
     /** Starts listening. With [handsFree] it stops by itself once the user has been quiet for a while. */
-    fun start(handsFree: Boolean) {
+    fun start(handsFree: Boolean) = start(handsFree, goingOn = false)
+
+    /** [goingOn] when it continues after a sentence, so that silence from here on is no failure. */
+    private fun start(handsFree: Boolean, goingOn: Boolean) {
         if (listening) return
         cancel()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return say("Allow the microphone in the StickBoard app")
         }
         val service = SpeechServices.find(context) ?: return say(NEEDS_SETUP)
-        handler.removeCallbacks(clearBanner)
         banner = "Listening…"
         host.onVoiceStart()
-        session = Session(service, handsFree).also { it.listen() }
+        val started = Session(service, handsFree, goingOn)
+        session = started
+        started.listen()
         host.onVoiceChanged()
     }
 
@@ -71,8 +75,12 @@ class VoiceInput(private val context: Context, private val host: Host) {
         session?.finish()
     }
 
-    /** Stops right away. Words that were already passed on stay. */
-    fun cancel() = end(null)
+    /** Stops right away, and takes down any message. Words that were already passed on stay. */
+    fun cancel() {
+        end(null)
+        handler.removeCallbacks(clearBanner)
+        if (banner != null) clearBanner.run()
+    }
 
     /** Shows [text] for a moment. */
     fun say(text: String) {
@@ -90,8 +98,11 @@ class VoiceInput(private val context: Context, private val host: Host) {
         if (message != null) say(message) else host.onVoiceChanged()
     }
 
-    private inner class Session(private val service: SpeechServices.Found, private val handsFree: Boolean) :
-        RecognitionListener {
+    private inner class Session(
+        private val service: SpeechServices.Found,
+        private val handsFree: Boolean,
+        private val goingOn: Boolean,
+    ) : RecognitionListener {
         /** Listening, as opposed to waiting for the last words. */
         var open = true
             private set
@@ -128,7 +139,7 @@ class VoiceInput(private val context: Context, private val host: Host) {
             // With audio from us, the service finishes when that ends. Stopping it would cut off the last word.
             if (mic != null) mic.stop() else recognizer.stopListening()
             handler.postDelayed(giveUp, LAST_WORDS_MS)
-            banner = live.ifEmpty { done }.trim().ifEmpty { null }
+            banner = (done + live).trim().ifEmpty { null }
             host.onVoiceChanged()
         }
 
@@ -147,13 +158,19 @@ class VoiceInput(private val context: Context, private val host: Host) {
 
         private fun heard(final: String, changing: String) {
             if (session !== this) return
-            if (final.isNotBlank()) done += if (done.isEmpty() || final[0].isWhitespace()) final else " $final"
-            live = if (changing.isBlank() || done.isEmpty() || changing[0].isWhitespace()) changing else " $changing"
-            waitForWords()
+            val before = done + live
+            if (final.isNotBlank()) done += spaced(final)
+            live = if (changing.isBlank()) "" else spaced(changing)
+            // Services repeat themselves in silence, which must not keep the microphone on.
+            if (done + live != before) waitForWords()
             if (!host.onHeard(done, live)) return end(null)
             (done + live).trim().ifEmpty { null }?.let { banner = it }
             host.onVoiceChanged()
         }
+
+        /** [words] as they go after [done]. */
+        private fun spaced(words: String) =
+            if (done.isEmpty() || done.last().isWhitespace() || words[0].isWhitespace()) words else " $words"
 
         override fun onPartialResults(results: Bundle) {
             // Google's service can keep the words it is least sure of apart.
@@ -176,13 +193,13 @@ class VoiceInput(private val context: Context, private val host: Host) {
             if (done.isBlank()) return onError(SpeechRecognizer.ERROR_NO_MATCH)
             val goOn = open
             end(null)
-            if (goOn) start(handsFree)
+            if (goOn) start(handsFree, goingOn = true)
         }
 
         override fun onError(error: Int) {
             if (session !== this) return
             Log.w(TAG, "Speech service ${service.component.flattenToShortString()} failed with error $error")
-            end(if ((done + live).isBlank()) messageFor(error) else null)
+            end(if (goingOn || (done + live).isNotBlank()) null else messageFor(error))
         }
 
         private fun messageFor(error: Int) = when (error) {

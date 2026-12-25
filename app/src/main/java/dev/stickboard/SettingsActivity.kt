@@ -244,8 +244,8 @@ class SettingsActivity : Activity() {
                 }
             }
             languageMissing -> voiceStep(
-                "4. To type by voice, download your language: open Google Voice Typing in the keyboard list, " +
-                    "then \"Add a language\"", "Open",
+                "4. To type by voice, download your language for offline speech. With Google's service: open " +
+                    "Google Voice Typing in the keyboard list, then \"Add a language\"", "Open",
             ) { open(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
             else -> voiceStep("✓ 4. Voice typing is ready: hold R3 or tap the mic key", "Allow", null)
         }
@@ -268,7 +268,8 @@ class SettingsActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         // After two refusals Android no longer asks, and only the app's own settings page can change it.
-        if (!microphoneAllowed && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+        // There are no results when the prompt was interrupted.
+        if (results.isNotEmpty() && !microphoneAllowed && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
     }

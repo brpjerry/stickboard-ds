@@ -34,6 +34,14 @@ class VoiceSetupTest {
 
     // Bugs caught: 0, False positives: 0
     @Test
+    fun anInterruptedPermissionPromptDoesNotLeaveTheScreen() {
+        TestSpeech.install(SpeechServices.GOOGLE)
+        screen.get().onRequestPermissionsResult(0, emptyArray(), intArrayOf())
+        assertEquals(null, shadowOf(screen.get()).nextStartedActivity)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
     fun eachMissingPartIsAskedForInTurn() {
         val activity = shadowOf(screen.get())
         button.performClick()

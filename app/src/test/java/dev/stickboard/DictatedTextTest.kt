@@ -27,7 +27,7 @@ class DictatedTextTest {
         field.text = "ab"
         field.setSelection(0, 0)
         val dictated = dictation()
-        for (live in listOf("Wear", "Where is", "Where is the?", "Where is the save point?")) {
+        for (live in listOf("Wear", "Where is", "Where is \uD83D\uDE00", "Where is \uD83D\uDE01", "Where is the save point?")) {
             assertTrue(dictated.show("", live))
             assertEquals(live + "ab", field.text)
         }

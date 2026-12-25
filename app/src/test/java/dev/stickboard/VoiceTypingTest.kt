@@ -1,5 +1,6 @@
 package dev.stickboard
 
+import android.media.AudioRecord
 import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -19,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** Holding the talk button, or tapping the mic key, and what ends up in the field. */
@@ -173,6 +176,49 @@ class VoiceTypingTest {
 
     // Bugs caught: 0, False positives: 0
     @Test
+    fun repeatedWordsDoNotKeepTheMicrophoneOnInSilence() {
+        tapMicKey()
+        for (i in 1..4) {
+            if (ime.service.listening) partial("Hello")
+            ime.passTime(4_000)
+        }
+        assertFalse(ime.service.listening)
+        assertEquals("Hello", field.text)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun wordsTheServiceIsUnsureOfAreShownToo() {
+        holdTalk()
+        speech().triggerOnPartialResults(
+            TestSpeech.words("I need").apply {
+                putStringArrayList("android.speech.extra.UNSTABLE_TEXT", arrayListOf(" potions"))
+            },
+        )
+        assertEquals("I need potions", field.text)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun aMessageGoesAwayOnceTheUserTypes() {
+        holdTalk()
+        speech().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertNotNull(ime.service.voiceBanner)
+        ime.press(KeyEvent.KEYCODE_BUTTON_Y)
+        assertNull(ime.service.voiceBanner)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    @Config(shadows = [NoMicrophone::class])
+    fun aMicrophoneThatDoesNotWorkIsReported() {
+        holdTalk()
+        assertFalse(ime.service.listening)
+        assertEquals("Can't use the microphone", ime.service.voiceBanner)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
     fun aFailureIsExplainedOnlyWhenNothingWasHeard() {
         holdTalk()
         speech().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
@@ -208,12 +254,19 @@ class VoiceTypingTest {
     }
 }
 
+/** A device without a microphone that works. */
+@Implements(AudioRecord::class)
+class NoMicrophone {
+    @Implementation
+    fun getState() = AudioRecord.STATE_UNINITIALIZED
+}
+
 /** Android 12 and older can't hand audio to a speech service, so the service records and stops after a sentence. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])
 class VoiceInputBeforeAndroid13Test {
     private val heard = mutableListOf<String>()
-    private val voice = VoiceInput(RuntimeEnvironment.getApplication(), object : VoiceInput.Host {
+    private val voice: VoiceInput = VoiceInput(RuntimeEnvironment.getApplication(), object : VoiceInput.Host {
         override fun onVoiceStart() { heard += "" }
         override fun onHeard(done: String, live: String): Boolean {
             heard[heard.lastIndex] = done + live
@@ -240,6 +293,29 @@ class VoiceInputBeforeAndroid13Test {
         voice.finish()
         speech().triggerOnResults(TestSpeech.words("Two."))
         assertEquals(listOf("One.", "Two."), heard)
+        assertFalse(voice.listening)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun silenceAfterASentenceIsNotAFailure() {
+        TestSpeech.allowMicrophone()
+        TestSpeech.install("preinstalled.speech", preinstalled = true)
+        voice.start(handsFree = true)
+        speech().triggerOnResults(TestSpeech.words("One."))
+        speech().triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        assertFalse(voice.listening)
+        assertNull(voice.banner)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun missingSetupIsExplainedInsteadOfListening() {
+        voice.start(handsFree = false)
+        assertTrue(voice.banner!!, "microphone" in voice.banner!!)
+        TestSpeech.allowMicrophone()
+        voice.start(handsFree = false)
+        assertTrue(voice.banner!!, "setup" in voice.banner!!)
         assertFalse(voice.listening)
     }
 }
