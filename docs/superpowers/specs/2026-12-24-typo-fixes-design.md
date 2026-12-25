@@ -24,7 +24,7 @@ replaced by something else without a way back.
 
 - **When:** on space, the word in front of it is checked together with the text before it on the line, because
   the checker needs that to see that "teh" is wrong. The answer takes up to about 0.2 seconds. Letters typed in
-  the meantime stay.
+  the meantime stay, and after 40 of them the word is left as it is.
 - **What is fixed:** a word the checker calls a typo, if its best suggestion is one word and close: one changed,
   missing, extra or swapped letter, or two in words longer than five letters. That keeps "kubectl" from becoming
   "cubicle". A word it knows is only fixed when two neighboring letters are swapped, as in "teh".
@@ -32,8 +32,8 @@ replaced by something else without a way back.
   letter, parts of addresses and paths, and words the user already took back.
 - **Taking it back:** Backspace right after a fix restores the word as typed. It then stays that way until the
   keyboard restarts.
-- **Where it's off:** password, web address and email fields, fields that ask for no suggestions, and fields for
-  raw keys such as terminals.
+- **Where it's off:** fields for passwords, names, web addresses, email addresses and filtering lists, fields that
+  ask for no suggestions, and fields for raw keys such as terminals.
 - **Setting:** a switch, on by default.
 - **Without a spell checker,** or with it turned off in Android's settings, nothing is fixed.
 

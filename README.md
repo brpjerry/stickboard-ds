@@ -60,8 +60,9 @@ screen that includes a thin strip above and below the keyboard.
 
 Space fixes a clear typo in the word before it: "keybaord" becomes "keyboard". Backspace right after that takes
 the fix back, and the word then stays as you typed it until the keyboard restarts. Words in Android's personal
-dictionary are left alone, and so are words where the suggestion is far from what you typed. Password, web address
-and email fields and terminals are never changed. A switch in settings turns it off.
+dictionary are left alone, and so are words where the suggestion is far from what you typed. Fields for
+passwords, names, web addresses, email addresses and filtering lists are never changed, and neither are
+terminals. A switch in settings turns it off.
 
 It uses the spell checker chosen in Android's settings, usually the one that comes with Gboard, so that app gets
 to see the line you are typing, up to the word it checks. Without one, nothing is fixed.

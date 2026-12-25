@@ -3,7 +3,9 @@ package dev.stickboard
 import android.provider.UserDictionary
 import android.text.InputType
 import android.view.KeyEvent
+import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +41,7 @@ class TypoTest {
         assertEquals("My keyboard ", result("My keybaord "))
         assertEquals("Keyboard, or tomorrow! ", result("Keybaord, or tommorow! "))
         assertEquals("I don't see the (keyboard) ", result("I dont see yhe (keybaord) "))
+        assertEquals("say 'keyboard' or ‘keyboard’, ", result("say 'keybaord' or ‘keybaord’, "))
         assertEquals("a swap in a real word", "Meet me at the castle ", result("Meet me at teh castle "))
     }
 
@@ -50,6 +53,8 @@ class TypoTest {
             "my stickboard ", // Two words.
             "go to there house ", // A real word, and no swap.
             "well hmmst ", // The checker itself isn't sure.
+            "my wrlod ", // Two letters off, in a short word.
+            "keep goin' ", // Left out on purpose.
             "a KEYBAORD ", "a keyBaord ", "a keybaord2 ", "a ~/keybaord ", "a www.keybaord ", "a keybaord.com ", "a @keybaord ",
         )) assertEquals(text, result(text))
     }
@@ -78,6 +83,39 @@ class TypoTest {
 
     // Bugs caught: 0, False positives: 0
     @Test
+    fun aFixThatWouldChangeNothingDoesNotUseUpABackspace() {
+        val field = field()
+        type("Wifi ")
+        backspace()
+        assertEquals("Wifi", field.text)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun fixesWorkInAppsThatSetTheTextAgain() {
+        val field = field().apply { setsTextAgain = true }
+        type("My keybaord ")
+        assertEquals("My keyboard ", field.text)
+        backspace()
+        assertEquals("My keybaord ", field.text)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun theTextStripShowsAFixAndItsUndo() {
+        ime.prefs.screen = addScreen().toString()
+        ime.prefs.showPreview = true
+        field()
+        ime.passTime(48)
+        val strip = ime.keyboard.rootView.all().filterIsInstance<TextView>().single()
+        type("keybaord ")
+        assertTrue("\"${strip.text}\"", strip.text.contains("keyboard "))
+        backspace()
+        assertTrue("\"${strip.text}\"", strip.text.contains("keybaord "))
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
     fun laterBackspacesJustDelete() {
         val field = field()
         type("keybaord i")
@@ -100,6 +138,17 @@ class TypoTest {
         assertEquals("My keyboard is tomorrow bu", field.text)
         backspace()
         assertEquals("My keyboard is tomorrow b", field.text)
+    }
+
+    // Bugs caught: 0, False positives: 0
+    @Test
+    fun aVeryLateAnswerIsDropped() {
+        val field = field()
+        val text = "My keybaord " + "is on the other screen, below the app, "
+        text.forEach { ime.service.commit(it.toString()) }
+        ime.service.commit("and then ")
+        TestSpelling.answer()
+        assertEquals(text + "and then ", field.text)
     }
 
     // Bugs caught: 0, False positives: 0
@@ -136,6 +185,7 @@ class TypoTest {
             InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI,
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_PERSON_NAME, InputType.TYPE_TEXT_VARIATION_FILTER,
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
         )) {
             val field = field(InputType.TYPE_CLASS_TEXT or variation)

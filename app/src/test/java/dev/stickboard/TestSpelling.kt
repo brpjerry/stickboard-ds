@@ -32,6 +32,9 @@ object TestSpelling {
         "kubectl" to Finding(TYPO, "cubicle", "kettle", "Kubota"),
         "stickboard" to Finding(TYPO, "stick board", "sticky board", "kickboard"),
         "yhe" to Finding(TYPO, "the", "yeh", "yh"),
+        "wrlod" to Finding(TYPO, "world", "wold"),
+        "goin" to Finding(TYPO, "going", "gain"),
+        "wifi" to Finding(TYPO, "wifi"), // Only the capital is wrong.
         "hmmst" to Finding(SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO, "hamst"),
     )
 
@@ -55,11 +58,11 @@ object TestSpelling {
     }
 
     private fun check(asked: TextInfo): SentenceSuggestionsInfo {
-        val words = Regex("[\\p{L}']+").findAll(asked.text).toList()
+        val words = Regex("\\p{L}(?:[\\p{L}']*\\p{L})?").findAll(asked.text).toList()
         val findings = words.mapIndexed { i, word ->
             val finding = typos[word.value.lowercase()] ?: wrongInContext[word.value.lowercase()].takeIf { i > 0 }
                 ?: Finding(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY)
-            val capital = word.value[0].isUpperCase()
+            val capital = word.value[0].isUpperCase() && word.value != "Wifi"
             val suggestions = finding.suggestions.map { if (capital) it.replaceFirstChar(Char::uppercase) else it }
             SuggestionsInfo(finding.attributes, suggestions.toTypedArray(), asked.cookie, asked.sequence)
         }

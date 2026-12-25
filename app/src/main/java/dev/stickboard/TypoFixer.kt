@@ -15,8 +15,11 @@ import android.view.textservice.TextServicesManager
  * Fixes the word in front of a typed space if the device's spell checker finds a clear typo in it. The checker
  * answers a moment later, so a fix only goes in while the text is still what it was, plus what was typed since.
  */
-class TypoFixer(private val context: Context, private val connection: () -> InputConnection?) :
-    SpellCheckerSession.SpellCheckerSessionListener {
+class TypoFixer(
+    private val context: Context,
+    private val connection: () -> InputConnection?,
+    private val onChanged: () -> Unit,
+) : SpellCheckerSession.SpellCheckerSessionListener {
 
     private var session: SpellCheckerSession? = null
 
@@ -28,8 +31,8 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
     private val questions = ArrayList<Question>()
     private var lastId = 0
 
-    /** The last fix, while the caret is still right behind it. */
-    private class Fix(val typed: String, val fixed: String)
+    /** The last fix, while the caret is still right behind it: [typed], which starts with [word], became [fixed]. */
+    private class Fix(val word: String, val typed: String, val fixed: String)
 
     private var lastFix: Fix? = null
 
@@ -77,6 +80,7 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
     fun onTyped(text: String) {
         lastFix = null
         questions.forEach { it.typedSince += text }
+        questions.removeAll { it.typedSince.length > TOO_LATE }
         if (text == " ") ask()
     }
 
@@ -87,6 +91,8 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
         val (word, after) = match.destructured
         if (word.length < 2 || word.drop(1).any { it.isUpperCase() } || word.lowercase() in keep) return
         val start = match.groups[1]!!.range.first
+        // Letters left out on purpose, as in "goin'", unless that is a closing quote.
+        if (after[0] in "'’" && (start == 0 || line[start - 1] !in "'‘")) return
         questions += Question(++lastId, word, start, after)
         val text = line.substring(0, start + word.length)
         session.getSentenceSuggestions(arrayOf(TextInfo(text, lastId, lastId)), SUGGESTIONS)
@@ -109,7 +115,7 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
     private fun replace(asked: Question, fixed: String) {
         val behind = asked.after + asked.typedSince
         if (swap(asked.word + behind, fixed + behind) && asked.typedSince.isEmpty()) {
-            lastFix = Fix(asked.word + behind, fixed + behind)
+            lastFix = Fix(asked.word, asked.word + behind, fixed + behind)
         }
     }
 
@@ -118,7 +124,7 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
         val fix = lastFix
         forget()
         if (fix == null || !swap(fix.fixed, fix.typed)) return false
-        LAST_WORD.find(fix.typed)?.let { keep += it.groupValues[1].lowercase() }
+        keep += fix.word.lowercase()
         return true
     }
 
@@ -132,6 +138,7 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
         ic.deleteSurroundingText(old.length - same, 0)
         ic.commitText(new.substring(same), 1)
         ic.endBatchEdit()
+        onChanged()
         return true
     }
 
@@ -153,8 +160,11 @@ class TypoFixer(private val context: Context, private val connection: () -> Inpu
         const val LOOKBACK = 200
         const val SUGGESTIONS = 3
 
+        /** Once this much was typed after a word, it is no longer fixed. */
+        const val TOO_LATE = 40
+
         /** A word on its own, so not part of an address or a path, then maybe punctuation, then the typed space. */
-        val LAST_WORD = Regex("""(?<![^\s("'“‘\[])(\p{L}[\p{L}'’]*)([.,!?;:)"”\]…]* )$""")
+        val LAST_WORD = Regex("""(?<![^\s("'“‘\[])(\p{L}(?:[\p{L}'’]*\p{L})?)(['’.,!?;:)"”\]…]* )$""")
     }
 }
 
@@ -166,7 +176,7 @@ object Typos {
         if (attributes and SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS == 0) return null
         if (finding.suggestionsCount < 1) return null
         val best = finding.getSuggestionAt(0)
-        if (best == word || best.any { it.isWhitespace() }) return null
+        if (best.any { it.isWhitespace() }) return null
         val typed = word.lowercase()
         val meant = best.lowercase()
         val clear = if (attributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO != 0) {
@@ -177,7 +187,8 @@ object Typos {
                 typed.toList().sorted() == meant.toList().sorted()
         }
         if (!clear) return null
-        return if (word[0].isUpperCase()) best.replaceFirstChar { it.uppercase() } else best
+        val fixed = if (word[0].isUpperCase()) best.replaceFirstChar { it.uppercase() } else best
+        return fixed.takeIf { it != word }
     }
 
     /** How many letters to change, add, remove or swap with their neighbor to get from [a] to [b]. */

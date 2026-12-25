@@ -63,7 +63,7 @@ class StickBoardIme : InputMethodService() {
         kc = KeyboardController(this, prefs)
         secondary = SecondaryScreen(this, kc, prefs)
         voice = VoiceInput(this, voiceHost)
-        typos = TypoFixer(this) { currentInputConnection }
+        typos = TypoFixer(this, { currentInputConnection }, ::updatePreview)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
         getSystemService(InputManager::class.java).registerInputDeviceListener(inputDeviceListener, handler)
         chosenScreen = prefs.screen
@@ -326,12 +326,12 @@ class StickBoardIme : InputMethodService() {
 
     private fun updateTypoFixer() = if (prefs.fixTypos && fieldTakesFixes) typos.start() else typos.stop()
 
-    /** False where text isn't in a language: passwords, addresses, terminals, and fields that say so. */
+    /** False where words must stay as typed: passwords, names, addresses, terminals, and fields that say so. */
     private val fieldTakesFixes: Boolean get() {
         val inputType = currentInputEditorInfo?.inputType ?: return false
         return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && !isPasswordField &&
             inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
-            inputType and InputType.TYPE_MASK_VARIATION !in ADDRESSES
+            inputType and InputType.TYPE_MASK_VARIATION !in KEPT_AS_TYPED
     }
 
     // ---- voice typing ----
@@ -507,7 +507,9 @@ class StickBoardIme : InputMethodService() {
 
     companion object {
         private const val TAG = "StickBoard"
-        private val ADDRESSES = setOf(
+        private val KEPT_AS_TYPED = setOf(
+            InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+            InputType.TYPE_TEXT_VARIATION_FILTER,
             InputType.TYPE_TEXT_VARIATION_URI,
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
