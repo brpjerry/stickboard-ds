@@ -2,9 +2,7 @@ package dev.stickboard
 
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.inspector.WindowInspector
 import android.widget.SeekBar
 import android.widget.TextView
 import org.junit.Assert.assertEquals
@@ -14,8 +12,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDisplayManager
-import org.robolectric.shadows.ShadowSettings
 
 /** Settings that are changed while the keyboard is open, as with the try-it fields on the settings screen. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,22 +21,12 @@ class LiveSettingsTest {
     private val prefs = ime.prefs
     private val field = TestEditor(ime.service).also { it.text = "hello" }
 
-    /** Adds a second screen and lets the keyboard draw on it. Returns its id. */
-    private fun addScreen(): Int {
-        ShadowSettings.setCanDrawOverlays(true)
-        return ShadowDisplayManager.addDisplay("w620dp-h540dp")
-    }
-
-    private fun View.all(): Sequence<View> = sequence {
-        yield(this@all)
-        if (this@all is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).all())
-    }
-
-    /** The one keyboard on any screen. */
-    private val keyboard get() =
-        WindowInspector.getGlobalWindowViews().flatMap { it.all() }.filterIsInstance<KeyboardView>().single()
-
+    private val keyboard get() = ime.keyboard
     private val overlay get() = keyboard.rootView.layoutParams as WindowManager.LayoutParams
+
+    /** Where the keyboard on the other screen starts and how high it is, without the room for near misses. */
+    private val top get() = overlay.y + keyboard.roomAbove
+    private val height get() = overlay.height - keyboard.roomAbove - keyboard.roomBelow
 
     // Bugs caught: 0, False positives: 0
     @Test
@@ -98,10 +84,10 @@ class LiveSettingsTest {
         prefs.secondaryHeightPct = 80
         ime.open(field)
         ime.passTime(FRAMES)
-        val high = overlay.height
+        val high = height
         prefs.secondaryHeightPct = 40
         ime.passTime(FRAMES)
-        assertEquals(high / 2, overlay.height)
+        assertEquals(high / 2, height)
 
         val strip = keyboard.rootView.all().filterIsInstance<TextView>().single()
         assertEquals(View.GONE, strip.visibility)
@@ -122,14 +108,14 @@ class LiveSettingsTest {
         ime.open(field)
         ime.passTime(FRAMES)
         val host = keyboard.dragHost!!
-        val free = overlay.y
+        val free = top
         for (y in 0..free) {
             host.onDragStart()
-            host.onDragMove((y - overlay.y).toFloat())
-            assertEquals(y, overlay.y)
+            host.onDragMove((y - top).toFloat())
+            assertEquals(y, top)
             host.onDragEnd()
             ime.passTime(FRAMES)
-            assertEquals("after letting go", y, overlay.y)
+            assertEquals("after letting go", y, top)
         }
     }
 

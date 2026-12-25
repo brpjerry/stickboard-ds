@@ -53,6 +53,9 @@ moves it up or down; the position is remembered.
 under the app, touches in that gap go to the app; on the other screen they're ignored, because
 Android blocks touches that pass through another app's overlay.
 
+A touch that just misses the keys, by up to about half a key, counts as the nearest one. On the other
+screen that includes a thin strip above and below the keyboard.
+
 ## Voice typing
 
 Hold R3 and talk, or tap the mic key to start and again to stop. The words appear in the field as you speak
@@ -99,6 +102,10 @@ Android always puts the IME window on the screen of the focused text field. On a
 StickBoard leaves that window empty and draws the keyboard in a non-focusable overlay on the other
 screen. That needs the "display over other apps" permission, and the overlay never takes focus, so
 the field on the top screen keeps receiving input.
+
+Touching something behind the keyboard, such as a launcher, makes Android send the controller's input there.
+The next touch on the keyboard brings it back by opening an invisible activity on the app's screen, which
+closes at once. The app is paused for a moment, about 50 ms, when that happens.
 
 Meanwhile the empty window takes no space from the app. On Android 15 and newer it also hides the
 hide-keyboard and switch-keyboard buttons that gesture navigation puts there: use B or the back gesture

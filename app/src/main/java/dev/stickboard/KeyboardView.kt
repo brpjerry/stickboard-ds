@@ -68,6 +68,20 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
 
     private var laidOutWidthPct = -1
 
+    /** Space above and below the keyboard, in pixels, where nothing is drawn but near misses still count. */
+    var roomAbove = 0
+        private set
+    var roomBelow = 0
+        private set
+
+    fun setRoom(above: Int, below: Int) {
+        if (above == roomAbove && below == roomBelow) return
+        roomAbove = above
+        roomBelow = below
+        laidOutWidthPct = -1
+        invalidate()
+    }
+
     /**
      * Lays out the halves for the current size and width setting. The halves stay docked to the
      * left and right edges; the width setting sets how much of the screen they cover together.
@@ -77,15 +91,16 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
         if (pct == laidOutWidthPct || width == 0) return
         laidOutWidthPct = pct
         val w = width
-        val h = height
-        val pad = 6 * dp
+        val pad = PAD * dp
+        val top = roomAbove + pad
+        val bottom = height - roomBelow - pad
         val gap = maxOf(w * (100 - pct) / 100f, MIN_GAP * dp)
         val halfW = (w - 2 * pad - gap) / 2
-        halves[0].set(pad, pad, pad + halfW, h - pad)
-        halves[1].set(w - pad - halfW, pad, w - pad, h - pad)
-        legendRect.set(halves[0].right, pad, halves[1].left, h - pad)
+        halves[0].set(pad, top, pad + halfW, bottom)
+        halves[1].set(w - pad - halfW, top, w - pad, bottom)
+        legendRect.set(halves[0].right, top, halves[1].left, bottom)
         showLegend = gap >= 100 * dp
-        if (h > 0) kc.halfAspect = halfW / (h - 2 * pad)
+        if (bottom > top) kc.halfAspect = halfW / (bottom - top)
     }
 
     private fun legendShown() = showLegend && kc.controllerPresent && !kc.transparentMiddle
@@ -104,10 +119,14 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
         handleRect.set(cx - w / 2, top, cx + w / 2, top + keyH)
     }
 
-    /** The space between the halves, in this view's coordinates. */
+    /** The space between the halves where a touch isn't meant for a key, in this view's coordinates. */
     fun gapRect(out: RectF) {
         ensureLayout()
-        out.set(halves[0].right, 0f, halves[1].left, height.toFloat())
+        val middle = (halves[0].right + halves[1].left) / 2
+        out.set(
+            minOf(halves[0].right + NEAR * dp, middle), 0f,
+            maxOf(halves[1].left - NEAR * dp, middle), height.toFloat(),
+        )
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -121,7 +140,8 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
                 canvas.drawRoundRect(panelRect, 12 * dp, 12 * dp, fill)
             }
         } else {
-            canvas.drawColor(BG)
+            fill.color = BG
+            canvas.drawRect(0f, roomAbove.toFloat(), width.toFloat(), (height - roomBelow).toFloat(), fill)
         }
         val layout = kc.layout
         val inset = KEY_INSET * dp
@@ -313,14 +333,13 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
         return false
     }
 
+    /** The key meant by a touch at ([x], [y]). One that just misses the keys counts as the nearest. */
     private fun keyAt(x: Float, y: Float): Key? {
-        for (side in 0..1) {
-            val hr = halves[side]
-            if (hr.contains(x, y)) {
-                return kc.layout.half(side).keyAt((x - hr.left) / hr.width(), (y - hr.top) / hr.height())
-            }
-        }
-        return null
+        val side = if (x < (halves[0].right + halves[1].left) / 2) 0 else 1
+        val hr = halves[side]
+        val near = NEAR * dp
+        if (x < hr.left - near || x > hr.right + near || y < hr.top - near || y > hr.bottom + near) return null
+        return kc.layout.half(side).keyAt((x - hr.left) / hr.width(), (y - hr.top) / hr.height())
     }
 
     private fun stopRepeat() {
@@ -427,6 +446,15 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
     companion object {
         private const val REPEAT_DELAY_MS = 400L
         private const val REPEAT_INTERVAL_MS = 50L
+
+        /** How far outside the keys a touch still counts, in dp. About half a key. */
+        private const val NEAR = 24
+
+        /** Between the keys and the keyboard's edges, in dp. */
+        private const val PAD = 6
+
+        /** Room a window needs above and below the keyboard for those touches, in dp. */
+        const val ROOM = NEAR - PAD
 
         const val BACKGROUND = 0xFF15171B.toInt()
         private const val BG = BACKGROUND

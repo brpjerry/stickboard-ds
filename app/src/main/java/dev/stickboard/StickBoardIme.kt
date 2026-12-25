@@ -183,7 +183,8 @@ class StickBoardIme : InputMethodService() {
 
     // ---- placement ----
 
-    private fun imeDisplayId(): Int {
+    /** The screen the app is on. */
+    fun imeDisplayId(): Int {
         window?.window?.decorView?.display?.let { return it.displayId }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { display }.getOrNull()?.let { return it.displayId }
@@ -354,6 +355,7 @@ class StickBoardIme : InputMethodService() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isFromGamepad(event)) secondary.onAppHasController()
         if (isInputViewShown && isFromGamepad(event) && kc.onGamepadKeyDown(keyCode, event)) {
             consumedKeys += keyCode
             return true
@@ -368,6 +370,7 @@ class StickBoardIme : InputMethodService() {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) secondary.onAppHasController()
         if (isInputViewShown && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             kc.onJoystickMotion(event)
             // Swallow stick motion so the app doesn't also scroll or turn it into D-pad presses.

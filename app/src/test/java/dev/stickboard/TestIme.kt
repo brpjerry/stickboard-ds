@@ -11,15 +11,19 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethod
+import android.view.inspector.WindowInspector
 import java.time.Duration
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.InputDeviceBuilder
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowDisplayManager
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
@@ -92,6 +96,24 @@ class TestIme {
         keyUp(code)
     }
 
+    /** Touches the window with [root] at ([x], [y]) and lets go. */
+    fun tap(root: View, x: Float, y: Float) {
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) touch(root, action, x, y)
+    }
+
+    fun touch(root: View, action: Int, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        root.dispatchTouchEvent(event)
+        event.recycle()
+        passTime(0)
+    }
+
+    /** The one keyboard on any screen. */
+    val keyboard: KeyboardView get() =
+        WindowInspector.getGlobalWindowViews().flatMap { it.all() }.filterIsInstance<KeyboardView>().single()
+
     private fun key(action: Int, code: Int, repeat: Int, controller: Int): KeyEvent {
         val now = SystemClock.uptimeMillis()
         return KeyEvent(now, now, action, code, repeat, 0, controller, 0, 0, InputDevice.SOURCE_GAMEPAD)
@@ -142,6 +164,17 @@ class TestIme {
         private const val FRAME_MS = 16L
         private val STICKS = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
     }
+}
+
+fun View.all(): Sequence<View> = sequence {
+    yield(this@all)
+    if (this@all is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).all())
+}
+
+/** Adds a second screen and lets the keyboard draw on it. Returns its id. */
+fun addScreen(): Int {
+    ShadowSettings.setCanDrawOverlays(true)
+    return ShadowDisplayManager.addDisplay("w620dp-h540dp")
 }
 
 /** A text field in an app. [text] is what it holds; the lists record what else the keyboard sent it. */
