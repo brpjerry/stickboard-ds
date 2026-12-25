@@ -108,11 +108,14 @@ class VoiceInput(private val context: Context, private val host: Host) {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, SpeechServices.language())
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                // Keeps speech on the device. Google's service also only adds punctuation with both of these.
+                // Keeps speech on the device.
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mic?.start(request) == false) {
-                return end("Can't use the microphone")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Punctuation. Google's service only adds it offline.
+                request.putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY,
+                )
+                if (mic?.start(request) == false) return end("Can't use the microphone")
             }
             recognizer.startListening(request)
             waitForWords()

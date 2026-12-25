@@ -33,11 +33,11 @@ keyboard and the settings app. The IME connects them; `KeyboardController` maps 
 **Produces:** `class DictatedText(raw: Boolean, charBefore: Char?, connection: () -> InputConnection?)` with
 `fun show(done: String, live: String): Boolean`; false once the field no longer ends in the words shown.
 
-- [ ] Tests: live words get corrected in place; a space is added after `a` or `.` but not after a space, a
+- [x] Tests: live words get corrected in place; a space is added after `a` or `.` but not after a space, a
   bracket or at the start; a raw editor gets only `done`; `setsTextAgain` never doubles words; cleared text
   returns false and stays cleared; a field that upper-cases keeps working.
-- [ ] Implement by deleting from the first difference and committing the rest, without composing text.
-- [ ] Run, commit.
+- [x] Implement by deleting from the first difference and committing the rest, without composing text.
+- [x] Run, commit.
 
 ### Task 2: Listen, and connect the controls
 
@@ -51,18 +51,18 @@ keyboard and the settings app. The IME connects them; `KeyboardController` maps 
   `listening: Boolean`, `banner: String?`.
 - `KeyType.VOICE`; the mic key sits right of the layer key, and the left space bar gives up its width.
 
-- [ ] Tests: hold, talk, release; a pause between sentences; typing while talking; another field; hidden
+- [x] Tests: hold, talk, release; a pause between sentences; typing while talking; another field; hidden
   keyboard; disconnect; password field; no permission; no service; mic key toggles and stops after 10 s;
   which service is found.
-- [ ] Implement, run, commit.
+- [x] Implement, run, commit.
 
 ### Task 3: Setup and docs
 
 **Files:** modify `SettingsActivity.kt`, `activity_settings.xml`, `README.md`; create `VoiceSetupTest.kt`.
 
-- [ ] Test each state of step 4: no service, no permission, not the default, language missing, ready.
-- [ ] Implement, run all tests and lint, commit.
+- [x] Test each state of step 4: no service, no permission, not the default, language missing, ready.
+- [x] Implement, run all tests and lint, commit.
 
 ### Task 4: On the device
 
-- [ ] Install over the debug build on the Duo; check hold, release, a terminal and the second screen.
+- [x] Install over the debug build on the Duo; check hold, release, a terminal and the second screen.

@@ -40,6 +40,11 @@
             <Button android:id="@+id/btn_overlay" style="@style/SetupButton" android:text="Allow" />
         </LinearLayout>
 
+        <LinearLayout style="@style/SetupRow">
+            <TextView android:id="@+id/status_voice" style="@style/SetupStatus" />
+            <Button android:id="@+id/btn_voice" style="@style/SetupButton" />
+        </LinearLayout>
+
         <!-- Cursor -->
         <TextView style="@style/SectionHeader" android:text="Joystick cursor" />
 
@@ -159,6 +164,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
-            android:text="Left stick    cursor on the left half\nRight stick   cursor on the right half\nL2 / R2       type the key under that cursor\nL3 / R3       same as L2 / R2\nA             type under the last-moved cursor\nX             backspace\nY             space\nL1            shift (twice quickly: caps lock)\nR1            symbols / letters\nStart         enter\nD-pad         move the text caret\nB             hide the keyboard\nSelect        move the keyboard between screens\n              (one screen: switch keyboard)" />
+            android:text="Left stick    cursor on the left half\nRight stick   cursor on the right half\nL2 / R2       type the key under that cursor\nL3            same as L2\nR3            hold to talk, release to finish\nA             type under the last-moved cursor\nX             backspace\nY             space\nL1            shift (twice quickly: caps lock)\nR1            symbols / letters\nStart         enter\nD-pad         move the text caret\nB             hide the keyboard\nSelect        move the keyboard between screens\n              (one screen: switch keyboard)" />
     </LinearLayout>
 </ScrollView>
