@@ -35,6 +35,7 @@ class StickBoardIme : InputMethodService() {
     internal lateinit var kc: KeyboardController
         private set
     private lateinit var secondary: SecondaryScreen
+    private lateinit var voice: VoiceInput
     private val handler = Handler(Looper.getMainLooper())
 
     private var container: FrameLayout? = null
@@ -60,6 +61,7 @@ class StickBoardIme : InputMethodService() {
         prefs = Prefs(this)
         kc = KeyboardController(this, prefs)
         secondary = SecondaryScreen(this, kc, prefs)
+        voice = VoiceInput(this, voiceHost)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
         getSystemService(InputManager::class.java).registerInputDeviceListener(inputDeviceListener, handler)
         chosenScreen = prefs.screen
@@ -69,6 +71,7 @@ class StickBoardIme : InputMethodService() {
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(inputDeviceListener)
+        voice.cancel()
         secondary.hide()
         kc.stop()
         super.onDestroy()
@@ -126,6 +129,8 @@ class StickBoardIme : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (!restarting || isPasswordField) voice.cancel()
+        if (!restarting) lastSent = null
         kc.onStartInput(info, restarting)
         updatePlacement()
         updatePreview()
@@ -139,12 +144,14 @@ class StickBoardIme : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        voice.cancel()
         secondary.hide()
         kc.onHidden()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        voice.cancel()
         secondary.hide()
         kc.stop()
     }
@@ -284,13 +291,7 @@ class StickBoardIme : InputMethodService() {
         if (!secondary.isShowing || !prefs.showPreview) return
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo
-        val variation = info?.inputType?.and(InputType.TYPE_MASK_VARIATION) ?: 0
-        val cls = info?.inputType?.and(InputType.TYPE_MASK_CLASS) ?: 0
-        val password = cls == InputType.TYPE_CLASS_TEXT && (
-            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-            ) || cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val password = isPasswordField
         fun clean(s: CharSequence?) = (s ?: "").toString().replace('\n', '⏎').let {
             if (password) "•".repeat(it.length) else it
         }
@@ -298,6 +299,46 @@ class StickBoardIme : InputMethodService() {
         val after = clean(ic.getTextAfterCursor(PREVIEW_AFTER, 0))
         secondary.setPreview(before, after, info?.hintText)
     }
+
+    private val isPasswordField: Boolean get() {
+        val inputType = currentInputEditorInfo?.inputType ?: return false
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    // ---- voice typing ----
+
+    private var dictated: DictatedText? = null
+
+    private val voiceHost = object : VoiceInput.Host {
+        override fun onVoiceStart() {
+            val before = if (isRawKeyEditor) lastSent else currentInputConnection?.getTextBeforeCursor(1, 0)?.lastOrNull()
+            dictated = DictatedText(isRawKeyEditor, before) { currentInputConnection }
+        }
+
+        override fun onHeard(done: String, live: String): Boolean {
+            if (isRawKeyEditor && done.isNotEmpty()) lastSent = done.last()
+            return dictated?.show(done, live) == true
+        }
+
+        override fun onVoiceChanged() = kc.invalidate()
+    }
+
+    val voiceBanner get() = voice.banner
+    val listening get() = voice.listening
+
+    fun startVoice(handsFree: Boolean) =
+        if (isPasswordField) voice.say("Voice typing is off for passwords") else voice.start(handsFree)
+
+    fun finishVoice() = voice.finish()
+
+    fun toggleVoice() = if (listening) finishVoice() else startVoice(handsFree = true)
 
     // ---- gamepad input ----
 
@@ -337,15 +378,26 @@ class StickBoardIme : InputMethodService() {
 
     // ---- editing, called by KeyboardController ----
 
+    /** The last character sent to a field for raw keys, which can't tell what is in front of the caret. */
+    private var lastSent: Char? = null
+
+    /** The user edits the text by hand. Whatever is still being heard would end up in the wrong place. */
+    private fun onManualEdit(sent: Char? = null) {
+        voice.cancel()
+        lastSent = sent
+    }
+
     private val isRawKeyEditor get() =
         (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL
 
     fun commit(text: String) {
+        onManualEdit(text.lastOrNull())
         val ic = currentInputConnection ?: return
         if (isRawKeyEditor && text.length == 1) sendKeyChar(text[0]) else ic.commitText(text, 1)
     }
 
     fun backspace() {
+        onManualEdit()
         val ic = currentInputConnection ?: return
         if (isRawKeyEditor) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -371,6 +423,7 @@ class StickBoardIme : InputMethodService() {
     }
 
     fun enter() {
+        onManualEdit()
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -386,7 +439,10 @@ class StickBoardIme : InputMethodService() {
         }
     }
 
-    fun sendArrow(keyCode: Int) = sendDownUpKeyEvents(keyCode)
+    fun sendArrow(keyCode: Int) {
+        onManualEdit()
+        sendDownUpKeyEvents(keyCode)
+    }
 
     fun hideKeyboard() = requestHideSelf(0)
 

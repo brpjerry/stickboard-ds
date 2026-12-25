@@ -1,6 +1,6 @@
 package dev.stickboard
 
-enum class KeyType { CHAR, SPACE, BACKSPACE, ENTER, SHIFT, LAYER }
+enum class KeyType { CHAR, SPACE, BACKSPACE, ENTER, SHIFT, LAYER, VOICE }
 
 class Key(
     val label: String,
@@ -143,6 +143,7 @@ object Layouts {
     private fun space(weight: Float) = Key("space", KeyType.SPACE, text = " ", weight = weight)
     private fun backspace(weight: Float) = Key("⌫", KeyType.BACKSPACE, weight = weight)
     private fun enter() = Key("↵", KeyType.ENTER, weight = 2f)
+    private fun voice() = Key("mic", KeyType.VOICE, text = "")
 
     val LETTERS = KeyboardLayout(
         left = Half(
@@ -151,7 +152,7 @@ object Layouts {
                 row("q w e r t"),
                 row("a s d f g"),
                 listOf(shift()) + row("z x c v"),
-                listOf(layer("?123"), Key(",", shifted = ";"), space(2.5f)),
+                listOf(layer("?123"), voice(), Key(",", shifted = ";"), space(1.5f)),
             )
         ),
         right = Half(
@@ -175,7 +176,7 @@ object Layouts {
                 row("! @ # $ %"),
                 row("- _ + = \\"),
                 row("[ ] { } |"),
-                listOf(layer("ABC"), Key(","), space(2.5f)),
+                listOf(layer("ABC"), voice(), Key(","), space(1.5f)),
             )
         ),
         right = Half(

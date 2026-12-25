@@ -1,12 +1,22 @@
 package dev.stickboard
 
+import android.Manifest
+import android.annotation.TargetApi
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
@@ -123,7 +133,8 @@ class SettingsActivity : Activity() {
             "Left stick" to "cursor on the left half",
             "Right stick" to "cursor on the right half",
             type to "type the key under that cursor",
-            "L3 / R3" to "same as $type",
+            "L3" to "same as ${type.take(2)}",
+            "R3" to "hold to talk, release to finish",
             "A" to "type under the last-moved cursor",
             "X" to "backspace",
             "Y" to "space",
@@ -155,6 +166,13 @@ class SettingsActivity : Activity() {
         super.onResume()
         refreshStatus()
         refreshScreens()
+        checkLanguage()
+    }
+
+    override fun onPause() {
+        languageCheck?.destroy()
+        languageCheck = null
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -194,6 +212,89 @@ class SettingsActivity : Activity() {
             if (dual) "3. Allow \"display over other apps\" so the keyboard can appear on the other screen"
             else "3. Optional: allow \"display over other apps\" (only needed on dual-screen devices)",
         )
+        refreshVoice()
+    }
+
+    // ---- setup of voice typing: one row that asks for whatever is missing next ----
+
+    private var languageMissing = false
+    private var languageCheck: SpeechRecognizer? = null
+
+    private val microphoneAllowed get() =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun refreshVoice() {
+        val service = SpeechServices.find(this)
+        when {
+            service == null -> voiceStep(
+                "4. Optional, to type by voice: install Speech Recognition & Synthesis from Google", "Install",
+            ) { open(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${SpeechServices.GOOGLE}"))) }
+            !microphoneAllowed -> voiceStep("4. Optional, to type by voice: allow the microphone", "Allow") {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 0)
+            }
+            !service.trusted -> {
+                val command = "adb shell settings put secure ${SpeechServices.DEFAULT_SETTING} " +
+                    service.component.flattenToString()
+                voiceStep(
+                    "4. To type by voice, make Google the default speech service. Android has no switch for " +
+                        "this, so run this on a computer:\n$command", "Copy",
+                ) {
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Command", command))
+                }
+            }
+            languageMissing -> voiceStep(
+                "4. To type by voice, download your language for offline speech. With Google's service: open " +
+                    "Google Voice Typing in the keyboard list, then \"Add a language\"", "Open",
+            ) { open(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+            else -> voiceStep("✓ 4. Voice typing is ready: hold R3 or tap the mic key", "Allow", null)
+        }
+    }
+
+    private fun voiceStep(text: String, button: String, action: (() -> Unit)?) {
+        findViewById<TextView>(R.id.status_voice).text = text
+        findViewById<Button>(R.id.btn_voice).apply {
+            this.text = button
+            isEnabled = action != null
+            setOnClickListener { action?.invoke() }
+        }
+    }
+
+    private fun open(intent: Intent) = try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No app store on this device; the text names what to install.
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        // After two refusals Android no longer asks, and only the app's own settings page can change it.
+        // There are no results when the prompt was interrupted.
+        if (results.isNotEmpty() && !microphoneAllowed && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    /** Asks the speech service whether it still has to download the system language. Older Android can't tell. */
+    private fun checkLanguage() {
+        val service = SpeechServices.find(this) ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !microphoneAllowed || !service.trusted) return
+        languageCheck?.destroy()
+        languageCheck = SpeechRecognizer.createSpeechRecognizer(this, service.component).also(::checkLanguage)
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun checkLanguage(recognizer: SpeechRecognizer) {
+        val language = SpeechServices.language()
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        recognizer.checkRecognitionSupport(request, mainExecutor, object : RecognitionSupportCallback {
+            override fun onSupportResult(support: RecognitionSupport) {
+                languageMissing = language in support.supportedOnDeviceLanguages &&
+                    language !in support.installedOnDeviceLanguages
+                refreshVoice()
+            }
+
+            override fun onError(error: Int) = Unit // Not every service can tell.
+        })
     }
 
     private fun status(textId: Int, buttonId: Int, ok: Boolean, okText: String, todoText: String) {

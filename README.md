@@ -14,7 +14,8 @@ right half, and the matching trigger types the key under that cursor. Touch typi
 | Input | Action |
 |---|---|
 | Left / right stick | move the cursor on that half |
-| L2 / R2 (or L3 / R3) | type the key under that side's cursor |
+| L2 / R2 (or L3 for the left side) | type the key under that side's cursor |
+| R3 | hold to talk, release to finish (see [Voice typing](#voice-typing)) |
 | A | type under the cursor you moved last |
 | X | backspace (hold to repeat) |
 | Y | space |
@@ -51,6 +52,26 @@ moves it up or down; the position is remembered.
 "See-through middle" removes the backdrop and button guide between the halves. When the keyboard is
 under the app, touches in that gap go to the app; on the other screen they're ignored, because
 Android blocks touches that pass through another app's overlay.
+
+## Voice typing
+
+Hold R3 and talk, or tap the mic key to start and again to stop. The words appear in the field as you speak
+and may still be corrected until you finish a sentence. Terminals can't take corrections, so they get whole
+sentences. Typing something stops it, and it is off in password fields.
+
+It uses the device's own speech service, offline, in the system language; StickBoard itself has no access to
+the internet. Step 4 in the settings app walks through what is missing:
+
+- a speech service: [Speech Recognition & Synthesis](https://play.google.com/store/apps/details?id=com.google.android.tts)
+  from Google, if the device came without one
+- the microphone permission
+- the default speech service. Android only lets a service hear anything if it came with the device or is the
+  default, so with one you installed yourself, run this once from a computer:
+
+  ```sh
+  adb shell settings put secure voice_recognition_service com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService
+  ```
+- your language, as a download for offline use (English is about 60 MB)
 
 ## Install
 
