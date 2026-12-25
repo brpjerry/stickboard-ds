@@ -49,6 +49,7 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
     }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HINT_TEXT; textAlign = Paint.Align.RIGHT }
     private val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bannerText = Paint(label)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -136,6 +137,7 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
                     pressed -> PRESSED
                     key === hovered -> HOVER[side]
                     key.type == KeyType.SHIFT && kc.shift != KeyboardController.Shift.OFF -> ACTIVE_MOD
+                    key.type == KeyType.VOICE && kc.listening -> LISTENING
                     key.type != KeyType.CHAR -> SPECIAL
                     else -> KEY
                 }
@@ -175,6 +177,36 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
         layoutHandle()
         if (legendShown()) drawLegend(canvas)
         if (handleVisible()) drawHandle(canvas)
+        kc.voiceBanner?.let { drawBanner(canvas, it) }
+    }
+
+    /** What voice typing hears or has to say, across the top of the keyboard. Long text shows its end. */
+    private fun drawBanner(canvas: Canvas, text: String) {
+        val pad = 14 * dp
+        bannerText.textSize = 17 * dp
+        val room = width * 0.8f - 2 * pad
+        val fits = bannerText.breakText(text, false, room, null)
+        val shown = if (fits < text.length) "…" + text.takeLast(fits - 1).trimStart() else text
+        val half = bannerText.measureText(shown) / 2 + pad
+        val top = halves[0].top + KEY_INSET * dp
+        panelRect.set(width / 2f - half, top, width / 2f + half, top + 38 * dp)
+        fill.color = if (kc.listening) LISTENING else ACTIVE_MOD
+        canvas.drawRoundRect(panelRect, 19 * dp, 19 * dp, fill)
+        val baseline = panelRect.centerY() - (bannerText.descent() + bannerText.ascent()) / 2
+        canvas.drawText(shown, panelRect.centerX(), baseline, bannerText)
+    }
+
+    private fun drawMicrophone(canvas: Canvas) {
+        val size = minOf(keyRect.height() * 0.42f, keyRect.width() * 0.55f, 26 * dp)
+        val cx = keyRect.centerX()
+        val top = keyRect.centerY() - size / 2
+        fill.color = TEXT
+        canvas.drawRoundRect(cx - size * 0.17f, top, cx + size * 0.17f, top + size * 0.6f, size * 0.17f, size * 0.17f, fill)
+        stroke.color = TEXT
+        stroke.strokeWidth = size * 0.09f
+        canvas.drawArc(cx - size * 0.32f, top + size * 0.12f, cx + size * 0.32f, top + size * 0.76f, 0f, 180f, false, stroke)
+        canvas.drawLine(cx, top + size * 0.76f, cx, top + size, stroke)
+        canvas.drawLine(cx - size * 0.2f, top + size, cx + size * 0.2f, top + size, stroke)
     }
 
     private fun handleVisible() =
@@ -212,6 +244,7 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
     }
 
     private fun drawLabel(canvas: Canvas, key: Key) {
+        if (key.type == KeyType.VOICE) return drawMicrophone(canvas)
         val text = labelFor(key)
         val w = keyRect.width()
         val h = keyRect.height()
@@ -238,6 +271,7 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
             "Y" to "space",
             kc.shiftButton to "shift",
             kc.layerButton to if (kc.symbols) "ABC" else "?123",
+            "R3" to "talk",
             "Start" to "enter",
             "D-pad" to "caret",
             "B" to "hide",
@@ -403,6 +437,7 @@ class KeyboardView(context: Context, private val kc: KeyboardController) : View(
         private const val KEY = 0xFF2C2F36.toInt()
         private const val SPECIAL = 0xFF3A3E47.toInt()
         private const val ACTIVE_MOD = 0xFF4D7CFE.toInt()
+        private const val LISTENING = 0xFFC2413B.toInt()
         private const val PRESSED = 0xFF6B7280.toInt()
         private const val TEXT = 0xFFEEF0F4.toInt()
         private const val HINT_TEXT = 0xFF9AA0AA.toInt()

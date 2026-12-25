@@ -204,6 +204,7 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
                 ime.enter()
                 updateAutoCap()
             }
+            KeyType.VOICE -> ime.toggleVoice()
             KeyType.SHIFT -> toggleShift()
             KeyType.LAYER -> {
                 symbols = !symbols
@@ -277,7 +278,11 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
             KeyEvent.KEYCODE_BUTTON_L1 -> if (!repeat) shoulder(0)
             KeyEvent.KEYCODE_BUTTON_R1 -> if (!repeat) shoulder(1)
             KeyEvent.KEYCODE_BUTTON_THUMBL -> if (!repeat) typeSide(0)
-            KeyEvent.KEYCODE_BUTTON_THUMBR -> if (!repeat) typeSide(1)
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> if (!repeat) {
+                talkingOn = event.deviceId
+                ime.haptic()
+                ime.startVoice(handsFree = false)
+            }
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> if (!repeat) typeSide(activeSide)
             KeyEvent.KEYCODE_BUTTON_X -> pressType(KeyType.BACKSPACE)
             KeyEvent.KEYCODE_BUTTON_Y -> pressType(KeyType.SPACE)
@@ -300,9 +305,23 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_L2 -> triggers[0].keyUp()
             KeyEvent.KEYCODE_BUTTON_R2 -> triggers[1].keyUp()
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> stopTalking()
             else -> dpad[keyCode]?.keyUp()
         }
     }
+
+    /** The controller on which the talk button is held. */
+    private var talkingOn: Int? = null
+
+    private fun stopTalking() {
+        if (talkingOn == null) return
+        talkingOn = null
+        ime.finishVoice()
+    }
+
+    /** Voice typing: what the keyboard should say about it, and whether the microphone is on. */
+    val voiceBanner get() = ime.voiceBanner
+    val listening get() = ime.listening
 
     // Sticks, triggers and D-pad as last reported. Axes are those of axisDevice, the last one to report any.
     private var axisDevice = 0
@@ -505,6 +524,7 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
         triggers.forEach { it.release() }
         dpad.values.forEach { it.release() }
         hat = emptySet()
+        talkingOn = null
     }
 
     /**
@@ -514,6 +534,7 @@ class KeyboardController(private val ime: StickBoardIme, private val prefs: Pref
     fun onControllerGone(id: Int) {
         triggers.forEach { it.keyGone(id) }
         dpad.values.forEach { it.keyGone(id) }
+        if (id == talkingOn) stopTalking()
         if (id != axisDevice) return
         stickX.fill(0f)
         stickY.fill(0f)
